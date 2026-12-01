@@ -145,7 +145,7 @@ const AnnualReportRoute = () => {
     return <AccessDenied message="You don't have permission to access the Annual Report." />;
 };
 
-// Service Master / Ticket Master — Service Manager only
+// Service Master — Service Manager only
 const ServiceMasterRoute = () => {
     const { user } = useContext(UserContext);
 
@@ -158,10 +158,11 @@ const ServiceMasterRoute = () => {
     return <AccessDenied message="You don't have permission to access the Service Master page." />;
 };
 
+// ✅ Ticket Master — separate permission (viewTicket)
 const TicketMasterRoute = () => {
     const { user } = useContext(UserContext);
 
-    const hasPermission = user?.permissions?.includes("viewService") ||
+    const hasPermission = user?.permissions?.includes("viewTicket") ||
                           user?.user === 'company';
 
     if (hasPermission) {

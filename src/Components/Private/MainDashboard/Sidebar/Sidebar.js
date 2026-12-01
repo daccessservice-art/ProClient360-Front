@@ -53,8 +53,9 @@ export const Sidebar = ({ isopen, active }) => {
         {
             title: "Service",
             items: [
-                // Service Master + Ticket Master = Service Manager only (viewService)
-                { show: has("viewService") || isCompany, to: "/TicketMasterGrid", key: "TicketMasterGrid", label: "Ticket Master", icon: "fa-solid fa-ticket" },
+                // ✅ Ticket Master = separate permission (viewTicket)
+                { show: has("viewTicket") || isCompany, to: "/TicketMasterGrid", key: "TicketMasterGrid", label: "Ticket Master", icon: "fa-solid fa-ticket" },
+                // Service Master = Service Manager only (viewService)
                 { show: has("viewService") || isCompany, to: "/ServiceMasterGrid", key: "ServiceMasterGrid", label: "Service Master", icon: "fa-solid fa-address-card" },
                 { show: has("viewAMC") || isCompany, to: "/AMCMasterGrid", key: "AMCMasterGrid", label: "AMC", icon: "fa-solid fa-arrow-up-right-dots" },
                 { show: has("viewOldAMCHistory") || isCompany, to: "/OldAMCHistoryGrid", key: "OldAMCHistoryGrid", label: "Old AMC History", icon: "fa-solid fa-clock-rotate-left" },

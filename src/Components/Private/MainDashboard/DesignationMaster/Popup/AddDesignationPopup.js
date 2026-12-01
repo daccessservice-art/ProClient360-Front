@@ -44,6 +44,17 @@ const PERMISSION_GROUPS = [
         update: "updateMyService",
         delete: null,
       },
+      // ✅ NEW — Ticket Master (separate permission, not linked to Service)
+      {
+        label: "Ticket Master",
+        rowClass: "table-danger",
+        icon: "fa-solid fa-ticket",
+        bold: true,
+        add: "createTicket",
+        view: "viewTicket",
+        update: "updateTicket",
+        delete: "deleteTicket",
+      },
     ],
   },
   {
@@ -165,6 +176,10 @@ const PERMISSION_DEPENDENCIES = {
   createService: ["viewService"],
   updateService: ["viewService"],
   updateMyService: ["viewMyService"],
+  // ✅ Ticket Master
+  createTicket: ["viewTicket"],
+  updateTicket: ["viewTicket"],
+  deleteTicket: ["viewTicket"],
 };
 
 const AddDesignationPopup = ({ handleAdd }) => {
