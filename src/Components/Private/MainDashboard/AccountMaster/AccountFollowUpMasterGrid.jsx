@@ -3,7 +3,7 @@ import { Header } from "../Header/Header";
 import { Sidebar } from "../Sidebar/Sidebar";
 import toast from 'react-hot-toast';
 import AccountFollowUpActionPopup from "./PopUp/AccountFollowUpActionPopup";
-import { getAccounts, getFollowUpAlerts } from "../../../../hooks/useAccountMaster";
+import { getAccounts, getFollowUpAlerts, exportFollowUpAccounts } from "../../../../hooks/useAccountMaster";
 import { formatDate, formatCurrency } from "../../../../utils/formatDate";
 import { UserContext } from "../../../../context/UserContext";
 
@@ -52,6 +52,7 @@ export const AccountFollowUpMasterGrid = () => {
     const [todayAlerts, setTodayAlerts]     = useState([]);
     const [overdueAlerts, setOverdueAlerts] = useState([]);
     const [showAlerts, setShowAlerts]       = useState(false);
+    const [exporting, setExporting]         = useState(false);
 
     const ITEMS_PER_PAGE = 20;
 
@@ -114,6 +115,25 @@ export const AccountFollowUpMasterGrid = () => {
     const handleSearchClear = () => { setSearchTerm(""); setSearch(""); setCurrentPage(1); };
 
     const handleOpenAction = (account) => { setSelectedAccount(account); setActionPopupShow(true); };
+
+    // ✅ NEW — Excel download (all pages, same filter + search as the table)
+    const handleExportExcel = async () => {
+        if (exporting) return;
+        setExporting(true);
+        const toastId = toast.loading('Preparing Excel...');
+        try {
+            const result = await exportFollowUpAccounts(
+                { followUpDue: followUpDueFilter },
+                search
+            );
+            if (result?.success) toast.success(`Downloaded ${result.fileName}`, { id: toastId });
+            else                 toast.error(result?.error || 'Failed to export Excel', { id: toastId });
+        } catch {
+            toast.error('Failed to export Excel', { id: toastId });
+        } finally {
+            setExporting(false);
+        }
+    };
 
     const handleCloseAction = () => {
         setActionPopupShow(false);
@@ -235,6 +255,20 @@ export const AccountFollowUpMasterGrid = () => {
                                                     <option value="today">Due Today</option>
                                                     <option value="overdue">Overdue</option>
                                                 </select>
+                                            </div>
+                                            {/* ✅ NEW — Export Excel */}
+                                            <div className="col-6 col-lg-2">
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-success w-100 text-nowrap"
+                                                    onClick={handleExportExcel}
+                                                    disabled={exporting || paginationMeta.totalRecords === 0}
+                                                    title="Download all filtered accounts as Excel"
+                                                >
+                                                    {exporting
+                                                        ? <><span className="spinner-border spinner-border-sm me-1"></span>Exporting...</>
+                                                        : <><i className="fa-solid fa-file-excel me-1"></i>Export Excel</>}
+                                                </button>
                                             </div>
                                             {(todayAlerts.length > 0 || overdueAlerts.length > 0) && (
                                                 <div className="col-6 col-lg-2">

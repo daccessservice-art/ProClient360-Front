@@ -150,7 +150,54 @@ const syncWithProject = async (projectId) => {
     }
 };
 
+// ✅ NEW — Download Follow-Up accounts as Excel (respects current filter + search)
+const exportFollowUpAccounts = async (filters = {}, searchTerm = "") => {
+    try {
+        const params = {
+            ...(filters.followUpDue && { followUpDue: filters.followUpDue }),
+            ...(searchTerm && { search: searchTerm }),
+        };
+
+        const response = await axios.get(`${url}/export/follow-up`, {
+            params,
+            headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+            responseType: "blob",
+            timeout: 120000,
+        });
+
+        const disposition = response.headers["content-disposition"] || "";
+        const match = disposition.match(/filename="?([^";]+)"?/i);
+        const fileName = match
+            ? match[1]
+            : `Account_FollowUp_${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+        const blobUrl = window.URL.createObjectURL(new Blob([response.data]));
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.setAttribute("download", fileName);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
+
+        return { success: true, fileName };
+    } catch (error) {
+        console.error(error);
+        // error body comes back as a Blob because of responseType: 'blob'
+        let message = "Failed to export Excel";
+        const data = error.response?.data;
+        if (data instanceof Blob) {
+            try {
+                const parsed = JSON.parse(await data.text());
+                message = parsed.error || parsed.message || message;
+            } catch { /* not JSON */ }
+        }
+        return { success: false, error: message };
+    }
+};
+
 export {
+    exportFollowUpAccounts,
     getAccounts,
     getAccountByProject,
     updateAccountActions,
