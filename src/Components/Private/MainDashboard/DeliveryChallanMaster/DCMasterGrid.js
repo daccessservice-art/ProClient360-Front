@@ -266,7 +266,16 @@ export const DCMasterGrid = () => {
                                   </span>
                                 </td>
                                 <td>{dc.poNumber || '-'}</td>
-                                <td>{dc.customer?.custName || 'N/A'}</td>
+                                <td>
+                                  {dc.isManualCustomer ? (
+                                    <>
+                                      {dc.manualCustomerName || 'N/A'}
+                                      <span className="badge bg-secondary ms-1">{dc.recipientType || 'Manual'}</span>
+                                    </>
+                                  ) : (
+                                    dc.customer?.custName || 'N/A'
+                                  )}
+                                </td>
                                 <td>
                                   <span className={`badge ${
                                     dc.transactionType === 'B2B' ? 'bg-primary' : 

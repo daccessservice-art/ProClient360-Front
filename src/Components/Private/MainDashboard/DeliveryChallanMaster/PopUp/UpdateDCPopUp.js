@@ -33,6 +33,33 @@ const UpdateDCPopUp = ({ handleUpdate, selectedDC, projects }) => {
   const [custLoading, setCustLoading] = useState(false);
   const [custSearch, setCustSearch] = useState("");
 
+  // ── NEW: Manual customer / employee name (only for returnable chalan) ──
+  const [isManualCustomer, setIsManualCustomer] = useState(!!selectedDC?.isManualCustomer);
+  const [manualCustomerName, setManualCustomerName] = useState(selectedDC?.manualCustomerName || "");
+  const [recipientType, setRecipientType] = useState(selectedDC?.recipientType || "Employee");
+  const isReturnable = choice === "returnable chalan";
+
+  const handleChoiceChange = (value) => {
+    setChoice(value);
+    // manual name is allowed only for returnable chalan → reset if choice changes
+    if (value !== "returnable chalan") {
+      setIsManualCustomer(false);
+      setManualCustomerName("");
+      setRecipientType("Employee");
+    }
+  };
+
+  const toggleManualCustomer = () => {
+    if (isManualCustomer) {
+      setIsManualCustomer(false);
+      setManualCustomerName("");
+      setRecipientType("Employee");
+    } else {
+      setIsManualCustomer(true);
+      setSelectedCustomer(null);
+    }
+  };
+
   const [products, setProducts] = useState([]);
   const [productOptions, setProductOptions] = useState([]);
 
@@ -226,7 +253,11 @@ const UpdateDCPopUp = ({ handleUpdate, selectedDC, projects }) => {
     e.preventDefault();
 
     if (!choice)           return toast.error("Please select choice type");
-    if (!selectedCustomer) return toast.error("Please select a customer");
+    if (isManualCustomer) {
+      if (!manualCustomerName.trim()) return toast.error("Please enter customer / employee name");
+    } else if (!selectedCustomer) {
+      return toast.error("Please select a customer");
+    }
     if (!transactionType)  return toast.error("Please select transaction type");
     if (!purchaseType)     return toast.error("Please select purchase type");
     if (!dcDate)           return toast.error("Please select DC date");
@@ -266,7 +297,10 @@ const UpdateDCPopUp = ({ handleUpdate, selectedDC, projects }) => {
       choice,
       poNumber,
       projectPurchaseOrderNumber,
-      customer: selectedCustomer.value,
+      customer: isManualCustomer ? null : selectedCustomer.value,
+      isManualCustomer,
+      manualCustomerName: isManualCustomer ? manualCustomerName.trim() : undefined,
+      recipientType: isManualCustomer ? recipientType : undefined,
       transactionType,
       purchaseType,
       project: purchaseType === "Project Purchase" ? selectedProject?.value : undefined,
@@ -340,7 +374,7 @@ const UpdateDCPopUp = ({ handleUpdate, selectedDC, projects }) => {
                 <div className="col-12 col-lg-4">
                   <div className="mb-3">
                     <label className="form-label label_text">Choice <RequiredStar /></label>
-                    <select className="form-select rounded-0" value={choice} onChange={e => setChoice(e.target.value)} required>
+                    <select className="form-select rounded-0" value={choice} onChange={e => handleChoiceChange(e.target.value)} required>
                       <option value="">Select Choice</option>
                       <option value="DC Delivery chalan">DC Delivery chalan</option>
                       <option value="returnable chalan">returnable chalan</option>
@@ -372,27 +406,86 @@ const UpdateDCPopUp = ({ handleUpdate, selectedDC, projects }) => {
                 {/* Customer */}
                 <div className="col-12 col-lg-6">
                   <div className="mb-3">
-                    <label className="form-label label_text">Customer Name <RequiredStar /></label>
-                    <Select
-                      options={custOptions} value={selectedCustomer}
-                      onChange={setSelectedCustomer}
-                      onInputChange={val => setCustSearch(val)}
-                      onMenuScrollToBottom={() => loadCustomers(custPage, custSearch)}
-                      isLoading={custLoading}
-                      placeholder="Search and select customer..."
-                      noOptionsMessage={() => custLoading ? 'Loading...' : 'No customers found'}
-                      closeMenuOnSelect isClearable
-                      styles={{
-                        control: provided => ({ ...provided, borderRadius: 0, borderColor: '#ced4da', fontSize: '16px' }),
-                        option: (provided, state) => ({
-                          ...provided,
-                          backgroundColor: state.isSelected ? '#007bff' : state.isFocused ? '#f8f9fa' : 'white',
-                          color: state.isSelected ? 'white' : '#212529',
-                        }),
-                      }}
-                      required
-                    />
-                    {selectedCustomer && <small className="text-success">Customer selected: {selectedCustomer.label}</small>}
+                    <label className="form-label label_text">
+                      {isManualCustomer ? "Customer / Employee Name" : "Customer Name"} <RequiredStar />
+                    </label>
+
+                    {!isManualCustomer ? (
+                      <div className="d-flex align-items-start">
+                        <div style={{ flex: 1 }}>
+                          <Select
+                            options={custOptions} value={selectedCustomer}
+                            onChange={setSelectedCustomer}
+                            onInputChange={val => setCustSearch(val)}
+                            onMenuScrollToBottom={() => loadCustomers(custPage, custSearch)}
+                            isLoading={custLoading}
+                            placeholder="Search and select customer..."
+                            noOptionsMessage={() => custLoading ? 'Loading...' : 'No customers found'}
+                            closeMenuOnSelect isClearable
+                            styles={{
+                              control: provided => ({ ...provided, borderRadius: 0, borderColor: '#ced4da', fontSize: '16px' }),
+                              option: (provided, state) => ({
+                                ...provided,
+                                backgroundColor: state.isSelected ? '#007bff' : state.isFocused ? '#f8f9fa' : 'white',
+                                color: state.isSelected ? 'white' : '#212529',
+                              }),
+                            }}
+                          />
+                        </div>
+                        {/* ── NEW: Plus button – only for returnable chalan ── */}
+                        {isReturnable && (
+                          <button
+                            type="button"
+                            className="btn btn-primary rounded-0 ms-1"
+                            style={{ height: 38 }}
+                            onClick={toggleManualCustomer}
+                            title="Add customer / employee name manually"
+                          >
+                            <i className="fa-solid fa-plus"></i>
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="d-flex align-items-start">
+                        <select
+                          className="form-select rounded-0"
+                          style={{ maxWidth: 130 }}
+                          value={recipientType}
+                          onChange={e => setRecipientType(e.target.value)}
+                        >
+                          <option value="Employee">Employee</option>
+                          <option value="Customer">Customer</option>
+                          <option value="Other">Other</option>
+                        </select>
+                        <input
+                          type="text"
+                          className="form-control rounded-0 ms-1"
+                          value={manualCustomerName}
+                          onChange={e => setManualCustomerName(e.target.value)}
+                          placeholder={`Enter ${recipientType.toLowerCase()} name`}
+                          maxLength={200}
+                          required
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-danger rounded-0 ms-1"
+                          style={{ height: 38 }}
+                          onClick={toggleManualCustomer}
+                          title="Back to customer list"
+                        >
+                          <i className="fa-solid fa-xmark"></i>
+                        </button>
+                      </div>
+                    )}
+
+                    {!isManualCustomer && selectedCustomer && (
+                      <small className="text-success">Customer selected: {selectedCustomer.label}</small>
+                    )}
+                    {isManualCustomer && (
+                      <small className="text-muted d-block mt-1">
+                        Material given for company use / demo / testing
+                      </small>
+                    )}
                   </div>
                 </div>
 
