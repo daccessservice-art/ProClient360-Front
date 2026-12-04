@@ -2,8 +2,10 @@ import { useEffect, useState, useCallback } from "react";
 import toast from "react-hot-toast";
 import Select from "react-select";
 import {
-  formatDateTimeForDisplay,
-} from "../../../../../utils/formatDate";
+  formatDateTimeIST,
+  toInputDateTime,
+  inputToISO,
+} from "../../../../../utils/dateTime"; // ✅ NEW — IST helpers
 import {
   createServiceAction,
   getAllServiceActions,
@@ -13,14 +15,15 @@ import { getDepartment } from "../../../../../hooks/useDepartment";
 import { sendNotification } from "../../../../../hooks/useNotification";
 import { RequiredStar } from "../../../RequiredStar/RequiredStar";
 
-const PAGE_SIZE = 10
+const PAGE_SIZE = 10;
 
 const SubmitServiceWorkPopUp = ({ selectedService, handleUpdate }) => {
   const [status, setStatus] = useState("");
   const [action, setAction] = useState("");
   const [stuckReason, setStuckReason] = useState("");
-  const [startTime, setStartTime] = useState(null);
-  const [endTime, setEndTime] = useState(null);
+  // ✅ prefilled with current local time (engineer can change it)
+  const [startTime, setStartTime] = useState(toInputDateTime());
+  const [endTime, setEndTime] = useState(toInputDateTime());
   const [previousActions, setPreviousActions] = useState([]);
   const [responsibleParty, setResponsibleParty] = useState("");
 
@@ -197,6 +200,7 @@ const SubmitServiceWorkPopUp = ({ selectedService, handleUpdate }) => {
 
   useEffect(() => {
     FetchPreviousActions();
+    // eslint-disable-next-line
   }, [selectedService._id]);
 
   useEffect(() => {
@@ -224,6 +228,9 @@ const SubmitServiceWorkPopUp = ({ selectedService, handleUpdate }) => {
     event.preventDefault();
 
     if (!startTime || !endTime) return toast.error("Please select Date and Time");
+    // ✅ NEW — end must not be before start
+    if (new Date(endTime) < new Date(startTime))
+      return toast.error("End time cannot be before Start time");
     if (!status) return toast.error("Please select status");
     if (status !== "Stuck" && !action) return toast.error("Please enter Action");
     if (status === "Inprogress" && workComplete === "")
@@ -250,12 +257,12 @@ const SubmitServiceWorkPopUp = ({ selectedService, handleUpdate }) => {
     const actionData = {
       service: selectedService._id,
       status,
-      startTime,
-      endTime,
+      // ✅ FIX — send real ISO (UTC) so server does not shift time by 5:30
+      startTime: inputToISO(startTime),
+      endTime: inputToISO(endTime),
       stuckReason,
       complateLevel: completionLevelToSave,
       action,
-      // ── NEW FIELDS ──
       suggestion: suggestion.trim(),
       tentativeNextVisitDate: tentativeNextVisitDate || null,
     };
@@ -354,7 +361,7 @@ const SubmitServiceWorkPopUp = ({ selectedService, handleUpdate }) => {
                     </div>
                     <div className="col-sm col-md col-lg">
                       <p className="fw-bold mb-1">Allotment Date:</p>
-                      <p className="text-muted">{formatDateTimeForDisplay(selectedService.allotmentDate)}</p>
+                      <p className="text-muted">{formatDateTimeIST(selectedService.allotmentDate)}</p>
                       <p className="fw-bold mb-1 mt-2">Allocated To:</p>
                       <p className="text-muted">{selectedService?.allotTo?.[0]?.name || "-"}</p>
                       <p className="fw-bold mb-1 mt-2">Status:</p>
@@ -364,7 +371,7 @@ const SubmitServiceWorkPopUp = ({ selectedService, handleUpdate }) => {
                       <p className="fw-bold mb-1 mt-2">Work Mode:</p>
                       <p className="text-muted">{selectedService?.workMode || "-"}</p>
                       <p className="fw-bold mb-1 mt-2">Created At:</p>
-                      <p className="text-muted">{formatDateTimeForDisplay(selectedService?.ticket?.date)}</p>
+                      <p className="text-muted">{formatDateTimeIST(selectedService?.ticket?.date)}</p>
                       <p className="fw-bold mb-1 mt-2">Current Work Complete:</p>
                       <span className="badge bg-primary">{currentCompletionLevel}%</span>
                     </div>
@@ -550,6 +557,7 @@ const SubmitServiceWorkPopUp = ({ selectedService, handleUpdate }) => {
                       className="form-control rounded-0"
                       id="EndTime"
                       type="datetime-local"
+                      min={startTime || undefined}
                       onChange={(e) => setEndTime(e.target.value)}
                       value={endTime || ""}
                       required
@@ -557,9 +565,7 @@ const SubmitServiceWorkPopUp = ({ selectedService, handleUpdate }) => {
                   </div>
                 </div>
 
-                {/* ══════════════════════════════════════════
-                    NEW FIELDS: Suggestion / Remark  +  Tentative Next Visit Date
-                    ══════════════════════════════════════════ */}
+                {/* ══════════ Suggestion / Remark + Tentative Next Visit Date ══════════ */}
                 <div className="row g-3 mt-2">
                   {/* Suggestion / Remark */}
                   <div className="col-12 col-md-6">
@@ -599,7 +605,6 @@ const SubmitServiceWorkPopUp = ({ selectedService, handleUpdate }) => {
                     </small>
                   </div>
                 </div>
-                {/* ══════════════════════════════════════════ */}
 
                 {/* ── Submit / Cancel ── */}
                 <div className="row mt-3">
@@ -652,10 +657,10 @@ const SubmitServiceWorkPopUp = ({ selectedService, handleUpdate }) => {
                                 </td>
                                 <td>{act?.actionBy?.name || "-"}</td>
                                 <td style={{ whiteSpace: "nowrap" }}>
-                                  {formatDateTimeForDisplay(act?.startTime)}
+                                  {formatDateTimeIST(act?.startTime)}
                                 </td>
                                 <td style={{ whiteSpace: "nowrap" }}>
-                                  {formatDateTimeForDisplay(act?.endTime)}
+                                  {formatDateTimeIST(act?.endTime)}
                                 </td>
                                 <td>
                                   <div className="d-flex flex-column align-items-center">
@@ -697,7 +702,6 @@ const SubmitServiceWorkPopUp = ({ selectedService, handleUpdate }) => {
                                     )}
                                   </div>
                                 </td>
-                                {/* ── NEW columns in table ── */}
                                 <td
                                   className="text-start text-wrap"
                                   style={{ maxWidth: "16rem" }}

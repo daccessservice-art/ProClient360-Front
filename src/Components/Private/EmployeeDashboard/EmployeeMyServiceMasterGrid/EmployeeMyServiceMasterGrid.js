@@ -10,7 +10,7 @@ import ViewServicePopUp from "../../CommonPopUp/ViewServicePopUp";
 import useMyServices from "../../../../hooks/service/useMyService";
 import useDeleteService from "../../../../hooks/service/useDeleteService";
 import useCreateLead from "../../../../hooks/leads/useCreateLead";
-import { formatDate, formatDateTimeForDisplay } from "../../../../utils/formatDate";
+import { formatDateTimeIST } from "../../../../utils/dateTime"; // ✅ NEW — IST time
 import ServiceLeadPopup from "./PopUp/ServiceSalesLeadPopUp";
 import { UserContext } from "../../../../context/UserContext";
 
@@ -72,8 +72,8 @@ export const EmployeeMyServiceMasterGrid = () => {
     }
   }, [data, error]);
 
-  // ✅ NEW: opened from a notification → /EmployeeMyServiceMasterGrid?serviceId=xxx
-  //    highlight that row + open its details automatically
+  // opened from a notification → /EmployeeMyServiceMasterGrid?serviceId=xxx
+  // highlight that row + open its details automatically
   const location = useLocation();
   const navigate = useNavigate();
   const [highlightId, setHighlightId] = useState(null);
@@ -101,6 +101,7 @@ export const EmployeeMyServiceMasterGrid = () => {
       }
     };
     openFromNotification();
+    // eslint-disable-next-line
   }, [location.search]);
 
   // remove highlight after 10 sec
@@ -110,7 +111,7 @@ export const EmployeeMyServiceMasterGrid = () => {
     return () => clearTimeout(t);
   }, [highlightId]);
 
-  // ✅ NEW: "NEW" badge for services assigned in last 24 hours & not started
+  // "NEW" badge for services assigned in last 24 hours & not started
   const isNewService = (service) => {
     const created = service?.createdAt ? new Date(service.createdAt).getTime() : 0;
     return service?.status === "Pending" && created && Date.now() - created < 24 * 60 * 60 * 1000;
@@ -213,7 +214,7 @@ export const EmployeeMyServiceMasterGrid = () => {
                           onChange={(e) => handleFilterChange("serviceType", e.target.value)}
                         >
                           <option value="">Select Service</option>
-                          <option value="CMC">CMC</option>
+                          <option value="AMC">AMC</option>
                           <option value="Warranty">Warranty</option>
                           <option value="One Time">One Time</option>
                         </select>
@@ -246,17 +247,17 @@ export const EmployeeMyServiceMasterGrid = () => {
                         </select>
                       </div>
 
-                    {(user?.permissions?.includes("createLead") || user?.user === "company") && (
-  <div className="col-auto text-end">
-    <button
-      onClick={handleOpenAddModal}
-      type="button"
-      className="btn btn-primary btn-sm"
-    >
-      <i className="fa-solid fa-plus me-1"></i> Add Lead
-    </button>
-  </div>
-)}
+                      {(user?.permissions?.includes("createLead") || user?.user === "company") && (
+                        <div className="col-auto text-end">
+                          <button
+                            onClick={handleOpenAddModal}
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                          >
+                            <i className="fa-solid fa-plus me-1"></i> Add Lead
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -303,7 +304,8 @@ export const EmployeeMyServiceMasterGrid = () => {
                                 </td>
                                 <td>{service.ticket?.product || "N/A"}</td>
                                 <td>{service.priority || "N/A"}</td>
-                                <td>{formatDateTimeForDisplay(service.allotmentDate)}</td>
+                                {/* ✅ IST date + time */}
+                                <td>{formatDateTimeIST(service.allotmentDate)}</td>
                                 <td
                                   className="font-weight-bold"
                                   style={{
@@ -450,7 +452,7 @@ export const EmployeeMyServiceMasterGrid = () => {
         />
       )}
 
-      {/* ✅ NEW: highlight style for row opened from notification */}
+      {/* highlight style for row opened from notification */}
       <style>{`
         .row-from-notification td { background-color: #f1ecff !important; }
         .row-from-notification { box-shadow: inset 4px 0 0 #6d28d9; animation: svcPulse 1.6s ease-in-out 3; }

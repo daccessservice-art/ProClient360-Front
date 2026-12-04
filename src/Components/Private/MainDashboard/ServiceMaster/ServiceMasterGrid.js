@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import * as XLSX from "xlsx";
 import DeletePopUP from "../../CommonPopUp/DeletePopUp";
 import UpdateServicePopup from "./PopUp/UpdateServicePopUp";
-import EngineerLocationPopUp from "./PopUp/EngineerLocationPopUp"; // ✅ NEW — engineer live location
+import EngineerLocationPopUp from "./PopUp/EngineerLocationPopUp"; // ✅ engineer live location
 import useServices from "../../../../hooks/service/useService";
 import useUpdateService from "../../../../hooks/service/useUpdateService";
 import useDeleteService from "../../../../hooks/service/useDeleteService";
@@ -13,6 +13,7 @@ import ViewServicePopUp from "../../CommonPopUp/ViewServicePopUp";
 import { UserContext } from "../../../../context/UserContext";
 import ServiceDashboardCards from './ServiceDashboardCards';
 import { getAllService } from "../../../../hooks/useService";
+import { formatDateTimeIST } from "../../../../utils/dateTime"; // ✅ NEW — IST time
 import axios from "axios";
 
 const productOptions = [
@@ -765,17 +766,8 @@ const MonthlyReviewModal = ({ onClose }) => {
 };
 // ─────────────────────────────────────────────────────────────────────────────
 
-const formatDateTime = (value) => {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (isNaN(date)) return "-";
-  const day     = date.getDate();
-  const month   = date.toLocaleString("en-IN", { month: "short" });
-  const year    = date.getFullYear();
-  const hours   = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${day} ${month} ${year} ${hours}:${minutes}`;
-};
+// ✅ Always shows IST time (Allocated Date table + Excel export)
+const formatDateTime = formatDateTimeIST;
 
 export const ServiceMasterGrid = () => {
   const [isopen, setIsOpen] = useState(false);
@@ -787,7 +779,7 @@ export const ServiceMasterGrid = () => {
   const [UpdatePopUpShow,     setUpdatePopUpShow]     = useState(false);
   const [detailsServicePopUp, setDetailsServicePopUp] = useState(false);
   const [showReviewModal,     setShowReviewModal]     = useState(false);
-  // ✅ NEW — engineer live location popup (null = closed, [] = all engineers, [..] = one service engineers)
+  // engineer live location popup (null = closed, [] = all engineers, [..] = one service engineers)
   const [locationEngineers,   setLocationEngineers]   = useState(null);
 
   const [filters, setFilters] = useState({
@@ -855,12 +847,12 @@ export const ServiceMasterGrid = () => {
 
   const handleUpdateSubmit = async (id, updatedData) => {
     const result = await updateService(id, updatedData);
-    if (result.success) {
+    if (result?.success) {
       setUpdatePopUpShow(false);
       handlePageChange(1);
       toast.success(result.message);
     } else {
-      toast.error(result.error || "Failed to update service");
+      toast.error(result?.error || "Failed to update service");
     }
   };
 
@@ -917,7 +909,7 @@ export const ServiceMasterGrid = () => {
       const ws = XLSX.utils.json_to_sheet(rows);
       ws["!cols"] = [
         { wch: 7 }, { wch: 22 }, { wch: 30 }, { wch: 22 }, { wch: 14 },
-        { wch: 10 }, { wch: 20 }, { wch: 25 }, { wch: 12 }, { wch: 12 }, { wch: 20 },
+        { wch: 10 }, { wch: 24 }, { wch: 25 }, { wch: 12 }, { wch: 12 }, { wch: 24 },
       ];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Services");
@@ -932,7 +924,7 @@ export const ServiceMasterGrid = () => {
   };
 
   const canReview = user?.user === 'company' || user?.permissions?.includes('updateService');
-  // ✅ NEW — who can see engineer location (Service Master users)
+  // who can see engineer location (Service Master users)
   const canTrack = user?.user === 'company' || user?.permissions?.includes('viewService');
 
   return (
@@ -960,7 +952,7 @@ export const ServiceMasterGrid = () => {
                     <h5 className="text-white py-2 mb-0">Service Dashboard</h5>
                   </div>
                   <div className="col-12 col-lg-6 text-end d-flex align-items-center justify-content-end gap-2">
-                    {/* ✅ NEW — all engineers live location */}
+                    {/* all engineers live location */}
                     {canTrack && (
                       <button
                         className="btn btn-info btn-sm px-3 fw-bold text-white"
@@ -1171,7 +1163,7 @@ export const ServiceMasterGrid = () => {
                                       <i className="fa-solid fa-eye cursor-pointer text-primary mx-1"></i>
                                     </span>
                                   )}
-                                  {/* ✅ NEW — assigned engineer location */}
+                                  {/* assigned engineer location */}
                                   {canTrack && service.allotTo?.length > 0 && (
                                     <span
                                       onClick={() => setLocationEngineers(service.allotTo.map((e) => ({ _id: e._id, name: e.name })))}
@@ -1291,7 +1283,7 @@ export const ServiceMasterGrid = () => {
           selectedService={selectedService}
         />
       )}
-      {/* ✅ NEW — engineer live location popup */}
+      {/* engineer live location popup */}
       {locationEngineers && (
         <EngineerLocationPopUp
           focusEngineers={locationEngineers}
