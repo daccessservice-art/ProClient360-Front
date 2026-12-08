@@ -13,6 +13,28 @@ const MONTHS = [
   "July","August","September","October","November","December",
 ];
 
+// 0 = backend stores month as 0-11 (same as JS)
+// 1 = backend stores month as 1-12  → change this to 1 if October shows September data
+const REVIEW_MONTH_OFFSET = 0;
+
+// ── Period helpers (single source of truth for month/year filtering) ──
+const getFeedbackDate = (fb) => {
+  const v = fb.actualCompletionDate || fb.completionDate;
+  if (!v) return null;
+  const d = new Date(v);
+  return isNaN(d.getTime()) ? null : d;
+};
+
+const isInPeriod = (fb, month, year) => {
+  const d = getFeedbackDate(fb);
+  return !!d && d.getMonth() === month && d.getFullYear() === year;
+};
+
+const idOf = (v) => {
+  const raw = v && typeof v === "object" ? (v._id || v.id) : v;
+  return raw ? raw.toString() : "";
+};
+
 const computeWeightedScore = (avgRating, jobCount, globalAvgRating, minThreshold = 3) => {
   const v = jobCount, m = minThreshold, R = avgRating, C = globalAvgRating;
   return (v / (v + m)) * R + (m / (v + m)) * C;
@@ -52,7 +74,7 @@ export const EmployeeFeedbackMasterGrid = () => {
     Authorization: `Bearer ${localStorage.getItem("token")}`,
   });
 
-  // ─── Fetch all feedback (now includes embedded callSummary) ─────────
+  // ─── Fetch all feedback (includes embedded callSummary) ─────────
   const fetchAllData = async () => {
     try {
       setLoading(true);
@@ -72,30 +94,39 @@ export const EmployeeFeedbackMasterGrid = () => {
     }
   };
 
-  const fetchServiceReviews = async () => {
-    try {
-      const res = await axios.get(
-        `${process.env.REACT_APP_API_URL}/api/serviceReview/all`,
-        { params: { month: leaderMonth, year: leaderYear }, headers: authHeader() }
-      );
-      if (res.data.success) setServiceReviews(res.data.reviews || []);
-    } catch (e) { console.error("fetchServiceReviews:", e); setServiceReviews([]); }
-  };
-
-  const fetchHRReviews = async () => {
-    try {
-      const res = await axios.get(
-        `${process.env.REACT_APP_API_URL}/api/hrReview/all`,
-        { params: { month: leaderMonth, year: leaderYear }, headers: authHeader() }
-      );
-      if (res.data.success) setHrReviews(res.data.reviews || []);
-    } catch (e) { console.error("fetchHRReviews:", e); setHrReviews([]); }
-  };
-
   useEffect(() => { fetchAllData(); }, [UpdatePopUpShow]);
-  useEffect(() => { fetchServiceReviews(); fetchHRReviews(); }, [leaderMonth, leaderYear]);
 
-  // ─── Call stats computed from embedded callSummary (no separate API) ─
+  // ─── Service + HR reviews: cancel-safe, cleared on period change ────
+  useEffect(() => {
+    let cancelled = false;
+
+    // clear old month data immediately so it never shows under the new month
+    setServiceReviews([]);
+    setHrReviews([]);
+
+    const load = async (path, setter) => {
+      try {
+        const res = await axios.get(
+          `${process.env.REACT_APP_API_URL}/api/${path}/all`,
+          {
+            params: { month: leaderMonth + REVIEW_MONTH_OFFSET, year: leaderYear },
+            headers: authHeader(),
+          }
+        );
+        if (!cancelled) setter(res.data?.success ? res.data.reviews || [] : []);
+      } catch (e) {
+        console.error(`${path} fetch error:`, e);
+        if (!cancelled) setter([]);
+      }
+    };
+
+    load("serviceReview", setServiceReviews);
+    load("hrReview", setHrReviews);
+
+    return () => { cancelled = true; };
+  }, [leaderMonth, leaderYear]);
+
+  // ─── Call stats computed from embedded callSummary ─────────────────
   const callStats = useMemo(() => {
     let totalAll = 0, answeredAll = 0;
     allFeedbacks.forEach(fb => {
@@ -133,47 +164,36 @@ export const EmployeeFeedbackMasterGrid = () => {
     return result;
   }, [allFeedbacks]);
 
-  // ─── Customer feedback map ────────────────────────────────────────────
+  // ─── Customer feedback map (selected month only) ─────────────────────
   const customerLeaderMap = useMemo(() => {
     const map = {};
     allFeedbacks.forEach((fb) => {
-      const hasFeedback = fb.feedback && fb.feedback.rating;
-      if (!hasFeedback) return;
-      if (fb.completionDate) {
-        const d = new Date(fb.completionDate);
-        if (d.getMonth() !== leaderMonth || d.getFullYear() !== leaderYear) return;
-      }
+      if (!(fb.feedback && fb.feedback.rating)) return;
+      if (!isInPeriod(fb, leaderMonth, leaderYear)) return;
+
       const r = fb.feedback.rating;
       (fb.allotTo || []).forEach((engineer) => {
-        if (!engineer?._id) return;
-        if (!map[engineer._id]) {
-          map[engineer._id] = { name: engineer.name, totalRating: 0, jobCount: 0, highRatingCount: 0 };
-        }
-        map[engineer._id].totalRating += r;
-        map[engineer._id].jobCount++;
-        if (r >= 4) map[engineer._id].highRatingCount++;
+        const id = idOf(engineer);
+        if (!id) return;
+        if (!map[id]) map[id] = { name: engineer.name, totalRating: 0, jobCount: 0, highRatingCount: 0 };
+        map[id].totalRating += r;
+        map[id].jobCount++;
+        if (r >= 4) map[id].highRatingCount++;
       });
     });
     return map;
   }, [allFeedbacks, leaderMonth, leaderYear]);
 
-  // ─── 🔧 NEW: Highest Jobs This Month — Service Engineers ──────────────
-  // Counts ALL completed services per engineer in the selected month
-  // (with or without customer feedback)
+  // ─── Highest Jobs This Month — Service Engineers ──────────────────────
   const topJobEngineers = useMemo(() => {
     const map = {};
     allFeedbacks.forEach((fb) => {
-      const dateVal = fb.actualCompletionDate || fb.completionDate;
-      if (!dateVal) return;
-      const d = new Date(dateVal);
-      if (isNaN(d) || d.getMonth() !== leaderMonth || d.getFullYear() !== leaderYear) return;
+      if (!isInPeriod(fb, leaderMonth, leaderYear)) return;
 
       (fb.allotTo || []).forEach((eng) => {
-        if (!eng?._id || !eng?.name) return;
-        const id = eng._id.toString();
-        if (!map[id]) {
-          map[id] = { id, name: eng.name, jobCount: 0, feedbackCount: 0, totalRating: 0, highRating: 0 };
-        }
+        const id = idOf(eng);
+        if (!id || !eng?.name) return;
+        if (!map[id]) map[id] = { id, name: eng.name, jobCount: 0, feedbackCount: 0, totalRating: 0, highRating: 0 };
         map[id].jobCount++;
         if (fb.feedback && fb.feedback.rating) {
           map[id].feedbackCount++;
@@ -196,54 +216,77 @@ export const EmployeeFeedbackMasterGrid = () => {
 
   const serviceReviewMap = useMemo(() => {
     const map = {};
-    serviceReviews.filter((r) => r.month === leaderMonth && r.year === leaderYear)
-      .forEach((r) => { map[r.engineerId?.toString()] = parseFloat(r.avgRating) || 0; });
+    serviceReviews
+      .filter((r) => Number(r.month) === leaderMonth + REVIEW_MONTH_OFFSET && Number(r.year) === leaderYear)
+      .forEach((r) => { map[idOf(r.engineerId)] = parseFloat(r.avgRating) || 0; });
     return map;
   }, [serviceReviews, leaderMonth, leaderYear]);
 
   const hrReviewMap = useMemo(() => {
     const map = {};
-    hrReviews.filter((r) => r.month === leaderMonth && r.year === leaderYear)
-      .forEach((r) => { map[r.engineerId?.toString()] = parseFloat(r.avgRating) || 0; });
+    hrReviews
+      .filter((r) => Number(r.month) === leaderMonth + REVIEW_MONTH_OFFSET && Number(r.year) === leaderYear)
+      .forEach((r) => { map[idOf(r.engineerId)] = parseFloat(r.avgRating) || 0; });
     return map;
   }, [hrReviews, leaderMonth, leaderYear]);
 
-  // ─── Top 3 Combined Engineers ─────────────────────────────────────────
+  // ─── Top 3 Combined Engineers (selected month) ────────────────────────
   const combinedTopEngineers = useMemo(() => {
-    const globalAvg = parseFloat(stats.avgRating) || 3.0;
     const allEngIds = new Set([
       ...Object.keys(customerLeaderMap),
       ...Object.keys(serviceReviewMap),
       ...Object.keys(hrReviewMap),
     ]);
 
-    return [...allEngIds]
-      .map((engId) => {
-        const custData = customerLeaderMap[engId];
-        const custAvg = custData && custData.jobCount > 0 ? parseFloat((custData.totalRating / custData.jobCount).toFixed(2)) : 0;
-        const serviceAvg = serviceReviewMap[engId] || 0;
-        const hrAvg = hrReviewMap[engId] || 0;
-        const combinedScore = computeCombinedScore(custAvg, serviceAvg, hrAvg);
-        const weightedScore = computeWeightedScore(combinedScore, custData?.jobCount || 1, globalAvg, 3);
+    // 1) raw rows for the selected month only
+    const rows = [...allEngIds].map((engId) => {
+      const custData = customerLeaderMap[engId];
+      const custAvg = custData && custData.jobCount > 0
+        ? parseFloat((custData.totalRating / custData.jobCount).toFixed(2)) : 0;
+      const serviceAvg = serviceReviewMap[engId] || 0;
+      const hrAvg = hrReviewMap[engId] || 0;
+      const combinedScore = computeCombinedScore(custAvg, serviceAvg, hrAvg);
+      const sourceCount = [custAvg, serviceAvg, hrAvg].filter((s) => s > 0).length;
 
-        let name = custData?.name || "Unknown";
-        if (name === "Unknown") {
-          const sr = serviceReviews.find((r) => r.engineerId?.toString() === engId);
-          const hr = hrReviews.find((r) => r.engineerId?.toString() === engId);
-          name = sr?.engineerName || hr?.engineerName || "Unknown";
-        }
+      let name = custData?.name;
+      if (!name) {
+        const sr = serviceReviews.find((r) => idOf(r.engineerId) === engId);
+        const hr = hrReviews.find((r) => idOf(r.engineerId) === engId);
+        name = sr?.engineerName || hr?.engineerName || "";
+      }
 
+      return {
+        id: engId, name,
+        jobCount: custData?.jobCount || 0,
+        highRating: custData?.highRatingCount || 0,
+        customerAvg: custAvg, serviceAvg, hrAvg,
+        combinedScore, sourceCount,
+      };
+    }).filter((e) => e.name && e.combinedScore > 0);
+
+    if (!rows.length) return [];
+
+    // 2) global average = average of THIS month (not all-time)
+    const globalAvg = rows.reduce((a, b) => a + b.combinedScore, 0) / rows.length;
+
+    // 3) weighted score using real sample size (jobs + review sources)
+    return rows
+      .map((e) => {
+        const sample = e.jobCount + e.sourceCount;
+        const weighted = computeWeightedScore(e.combinedScore, sample, globalAvg, 3);
         return {
-          id: engId, name, jobCount: custData?.jobCount || 0, highRating: custData?.highRatingCount || 0,
-          customerAvg: custAvg, serviceAvg, hrAvg,
-          combinedScore: parseFloat(combinedScore.toFixed(2)),
-          weightedScore: parseFloat(weightedScore.toFixed(2)),
+          ...e,
+          combinedScore: parseFloat(e.combinedScore.toFixed(2)),
+          weightedScore: parseFloat(weighted.toFixed(2)),
         };
       })
-      .filter((e) => e.name && e.name !== "Unknown")
-      .sort((a, b) => b.weightedScore - a.weightedScore || b.combinedScore - a.combinedScore || b.jobCount - a.jobCount)
+      .sort((a, b) =>
+        b.weightedScore - a.weightedScore ||
+        b.combinedScore - a.combinedScore ||
+        b.jobCount - a.jobCount ||
+        a.name.localeCompare(b.name))
       .slice(0, 3);
-  }, [customerLeaderMap, serviceReviewMap, hrReviewMap, stats.avgRating, serviceReviews, hrReviews]);
+  }, [customerLeaderMap, serviceReviewMap, hrReviewMap, serviceReviews, hrReviews]);
 
   // ─── Search & filter ──────────────────────────────────────────────────
   const searchFiltered = useMemo(() => {
@@ -452,9 +495,7 @@ export const EmployeeFeedbackMasterGrid = () => {
                   ))}
                 </div>
 
-                {/* ════════════════════════════════════════════
-                    📞 CALL TRACKING STATS — Computed from embedded data
-                ════════════════════════════════════════════ */}
+                {/* ── Call Tracking Stats ── */}
                 <div className="row px-2 pb-3">
                   {[
                     { label: "Total Call Attempts", val: callStats.totalAll, color: "#6f42c1", icon: "fas fa-phone" },
@@ -584,10 +625,7 @@ export const EmployeeFeedbackMasterGrid = () => {
                   </div>
                 </div>
 
-                {/* ══════════════════════════════════════════════════════════
-                    🔧 NEW: HIGHEST JOBS THIS MONTH — Service Engineers
-                    (uses the same Period month/year selected above)
-                ══════════════════════════════════════════════════════════ */}
+                {/* ── Highest Jobs — Service Engineers ── */}
                 <div className="row px-2 pb-3">
                   <div className="col-12">
                     <div className="card shadow">
@@ -731,9 +769,7 @@ export const EmployeeFeedbackMasterGrid = () => {
                   </div>
                 </div>
 
-                {/* ══════════════════════════════════════════════════════════
-                    📋 MAIN TABLE — with Calls & Last Call columns
-                ══════════════════════════════════════════════════════════ */}
+                {/* ── MAIN TABLE ── */}
                 <div className="row bg-white p-2 m-1 border rounded">
                   <div className="col-12 py-2">
                     <div className="table-responsive">
@@ -763,7 +799,6 @@ export const EmployeeFeedbackMasterGrid = () => {
                               const cardType = getCardType(feedback);
                               const globalIndex = (currentPage - 1) * ITEMS_PER_PAGE + index + 1;
 
-                              // Call data from embedded callSummary
                               const cs = feedback.callSummary;
                               const totalCalls = cs ? cs.totalCalls : 0;
                               const answeredCalls = cs ? cs.answeredCalls : 0;
@@ -793,7 +828,7 @@ export const EmployeeFeedbackMasterGrid = () => {
                                     {feedback.allotTo?.map((person) => renderEngineerName(person, hasHighRating)) || 'N/A'}
                                   </td>
 
-                                  {/* ── 📞 Calls Column ── */}
+                                  {/* Calls Column */}
                                   <td style={{ textAlign: 'center' }}>
                                     {totalCalls > 0 ? (
                                       <span
@@ -827,7 +862,7 @@ export const EmployeeFeedbackMasterGrid = () => {
                                     )}
                                   </td>
 
-                                  {/* ── Last Call Column ── */}
+                                  {/* Last Call Column */}
                                   <td style={{ fontSize: '12px', whiteSpace: 'nowrap' }}>
                                     {lastCallDT ? (
                                       <div className="d-flex align-items-center">
