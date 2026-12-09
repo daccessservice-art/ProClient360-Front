@@ -1,5 +1,5 @@
-// ENTERO SYSTEMS — conversation view for one customer (replies + tapped answers).
-// Uses the Entero API only, so DAccess replies never show here.
+// ENTERO SYSTEMS — conversation view for one customer / phone number
+// (replies + tapped answers). Works for Unknown customers too (by phone).
 import { useEffect, useState } from "react";
 import { getCampaignReplies, getCampaignSessions } from "../../../../../hooks/useEnteroCampaign";
 
@@ -11,15 +11,17 @@ const ViewEnteroCampaignRepliesPopUp = ({ customer, onClose }) => {
   useEffect(() => {
     const load = async () => {
       setLoading(true);
+      // If we have a customer ID use it, otherwise look up by phone number
+      const phone = customer._id ? null : customer.phone;
       const [r, s] = await Promise.all([
-        getCampaignReplies(customer._id),
-        getCampaignSessions(customer._id),
+        getCampaignReplies(customer._id, phone),
+        getCampaignSessions(customer._id, phone),
       ]);
       if (r?.success) setReplies(r.replies || []);
       if (s?.success) setSessions(s.sessions || []);
       setLoading(false);
     };
-    if (customer?._id) load();
+    if (customer?._id || customer?.phone) load();
   }, [customer]);
 
   return (
@@ -29,7 +31,7 @@ const ViewEnteroCampaignRepliesPopUp = ({ customer, onClose }) => {
           <div className="modal-header pt-0">
             <h5 className="card-title fw-bold">
               <i className="fa-brands fa-whatsapp me-2" style={{ color: "#25D366" }}></i>
-              {customer?.custName || "Customer"} <small className="text-muted ms-2">{customer?.phoneNumber1}</small>
+              {customer?.custName || "Customer"} <small className="text-muted ms-2">{customer?.phoneNumber1 || customer?.phone}</small>
             </h5>
             <button onClick={onClose} type="button" className="close px-3" style={{ marginLeft: "auto" }}>
               <span aria-hidden="true">&times;</span>

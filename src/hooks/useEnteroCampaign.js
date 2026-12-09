@@ -98,10 +98,14 @@ const getCampaignLogs = async () => {
   }
 };
 
-const getCampaignReplies = async (customerId = null) => {
+// ✅ UPDATED — accepts customerId OR phone (for Unknown customers)
+const getCampaignReplies = async (customerId = null, phone = null) => {
   try {
-    const params = customerId ? `?customerId=${customerId}` : '';
-    const response = await axios.get(`${url}/replies${params}`, authHeaders());
+    const params = new URLSearchParams();
+    if (customerId) params.append('customerId', customerId);
+    if (phone) params.append('phone', phone);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const response = await axios.get(`${url}/replies${qs}`, authHeaders());
     return response.data;
   } catch (error) {
     console.error(error?.response?.data);
@@ -109,12 +113,14 @@ const getCampaignReplies = async (customerId = null) => {
   }
 };
 
-// NEW — structured Q&A from the tap-through questionnaire (as opposed to
-// raw free-text replies from getCampaignReplies above).
-const getCampaignSessions = async (customerId = null) => {
+// ✅ UPDATED — accepts customerId OR phone (for Unknown customers)
+const getCampaignSessions = async (customerId = null, phone = null) => {
   try {
-    const params = customerId ? `?customerId=${customerId}` : '';
-    const response = await axios.get(`${url}/sessions${params}`, authHeaders());
+    const params = new URLSearchParams();
+    if (customerId) params.append('customerId', customerId);
+    if (phone) params.append('phone', phone);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const response = await axios.get(`${url}/sessions${qs}`, authHeaders());
     return response.data;
   } catch (error) {
     console.error(error?.response?.data);
@@ -122,7 +128,7 @@ const getCampaignSessions = async (customerId = null) => {
   }
 };
 
-// NEW — uploads an image, returns { success, mediaId }
+// uploads an image, returns { success, mediaId }
 const uploadCampaignImage = async (file) => {
   try {
     const formData = new FormData();
@@ -132,22 +138,18 @@ const uploadCampaignImage = async (file) => {
         Authorization: `Bearer ${localStorage.getItem('token')}`,
         'Content-Type': 'multipart/form-data',
       },
-      timeout: 30000, // FIXED: fail fast with a clear message instead of hanging silently
+      timeout: 30000,
     });
     return response.data;
   } catch (error) {
     console.error(error);
-    // FIXED: previously returned error?.response?.data, which is undefined
-    // for a total connection failure/timeout (no server response at all) —
-    // the popup then fell back to a generic "Failed to upload image" with
-    // no real reason shown. Now always returns a usable error message.
     if (error?.response?.data) return error.response.data;
     if (error.code === 'ECONNABORTED') return { success: false, error: 'Upload timed out after 30 seconds — the server may be taking too long to respond.' };
     return { success: false, error: error.message || 'Could not reach the server.' };
   }
 };
 
-// NEW — paginated, grouped-by-customer inbox view, with optional name search
+// paginated, grouped-by-customer inbox view, with optional name search
 const getCampaignReplyCustomers = async (page = 1, limit = 15, search = '') => {
   try {
     const params = new URLSearchParams({ page, limit });
@@ -160,7 +162,7 @@ const getCampaignReplyCustomers = async (page = 1, limit = 15, search = '') => {
   }
 };
 
-// NEW — searches customers via their linked Leads' product name
+// searches customers via their linked Leads' product name
 const searchCustomersByProduct = async (product) => {
   try {
     const response = await axios.get(`${url}/customers-by-product?product=${encodeURIComponent(product)}`, authHeaders());
@@ -171,7 +173,7 @@ const searchCustomersByProduct = async (product) => {
   }
 };
 
-// NEW — uploads a CSV/Excel, gets back a parsed list of {name, phone}
+// uploads a CSV/Excel, gets back a parsed list of {name, phone}
 const parseRecipientFile = async (file) => {
   try {
     const formData = new FormData();
@@ -188,7 +190,7 @@ const parseRecipientFile = async (file) => {
   }
 };
 
-// NEW — sends a campaign directly to an uploaded list of phone numbers
+// sends a campaign directly to an uploaded list of phone numbers
 const sendCampaignToNumbers = async (templateId, recipients) => {
   try {
     const response = await axios.post(`${url}/send-to-numbers`, { templateId, recipients }, authHeaders());

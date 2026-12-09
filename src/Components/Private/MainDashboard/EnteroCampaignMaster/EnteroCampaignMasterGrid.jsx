@@ -131,6 +131,17 @@ export const EnteroCampaignMasterGrid = () => {
   const handleSendClose = () => setShowSendPopup(false);
   const handleSent = () => setRefetchTrigger((n) => n + 1);
 
+  // ✅ NEW — opens the conversation popup for ANY reply row, including
+  // "Unknown customer" rows that have no customerId (opened by phone number).
+  const handleOpenReply = (item) => {
+    setViewingCustomer({
+      _id: item.customerId || null,
+      custName: item.custName || "Unknown customer",
+      phoneNumber1: item.phone,
+      phone: item.phone,
+    });
+  };
+
   if (!canView) {
     return (
       <div className="container-fluid">
@@ -364,12 +375,11 @@ export const EnteroCampaignMasterGrid = () => {
                           style={{
                             background: item.lastIsButtonClick ? "#eff6ff" : "#f8fafc",
                             border: "1px solid #e2e8f0",
-                            cursor: item.customerId ? "pointer" : "default",
+                            cursor: "pointer", // ✅ CHANGED — every row is clickable now
                             transition: "box-shadow 0.15s, transform 0.15s",
                           }}
-                          onClick={() => item.customerId && setViewingCustomer({ _id: item.customerId, custName: item.custName, phoneNumber1: item.phone })}
+                          onClick={() => handleOpenReply(item)} // ✅ CHANGED — works with or without customerId
                           onMouseEnter={(e) => {
-                            if (!item.customerId) return;
                             e.currentTarget.style.boxShadow = "0 3px 10px rgba(0,0,0,0.10)";
                             e.currentTarget.style.transform = "translateY(-1px)";
                           }}
