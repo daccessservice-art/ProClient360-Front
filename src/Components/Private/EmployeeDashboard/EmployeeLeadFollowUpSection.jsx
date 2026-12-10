@@ -144,6 +144,12 @@ export const EmployeeLeadFollowUpSection = ({ leads = [], assignedTasks = [], in
     return AMC_ALERT_DESIGNATIONS.some((allowed) => d.includes(allowed));
   }, [userDesignation]);
 
+  // ── AMC Executive → dashboard shows ONLY the AMC expiry alerts tab ──
+  const isAMCExecutive = useMemo(() => {
+    const d = (userDesignation || "").toLowerCase().trim();
+    return d.includes("amc");
+  }, [userDesignation]);
+
   // ── ✅ NEW: is this the Director Customer Delight? ──
   const isProjectApprover = useMemo(() => {
     const d = (userDesignation || "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -423,6 +429,7 @@ export const EmployeeLeadFollowUpSection = ({ leads = [], assignedTasks = [], in
   ];
 
   const tabs = allTabs.filter(tab => {
+    if (isAMCExecutive) return !!tab.amcTab; // AMC Executive → only AMC expiry alerts
     if (tab.projTab) return isProjectApprover;
     if (tab.poTab) return isPurchaseCEO;
     if (tab.amcTab) return isAMCAlertRole;
@@ -431,12 +438,13 @@ export const EmployeeLeadFollowUpSection = ({ leads = [], assignedTasks = [], in
   });
 
   useEffect(() => {
-    if (isProjectApprover) setActiveTab("projectApproval"); // ✅ NEW
+    if (isAMCExecutive) setActiveTab("amcExpiry");
+    else if (isProjectApprover) setActiveTab("projectApproval"); // ✅ NEW
     else if (isPurchaseCEO) setActiveTab("poApproval");
     else if (isAMCAlertRole) setActiveTab("amcExpiry");
     else if (!isSalesOrMarketing) setActiveTab("assigned");
     else setActiveTab("today");
-  }, [isSalesOrMarketing, isPurchaseCEO, isAMCAlertRole, isProjectApprover]);
+  }, [isSalesOrMarketing, isPurchaseCEO, isAMCAlertRole, isProjectApprover, isAMCExecutive]);
 
   const currentData = useMemo(() => {
     if (activeTab === "projectApproval") return pendingProjects; // ✅ NEW

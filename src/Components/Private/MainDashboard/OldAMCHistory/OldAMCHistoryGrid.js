@@ -434,16 +434,6 @@ export const OldAMCHistoryGrid = () => {
                     {/* ── NEW: AMC expiry alert call counts ── */}
                     {alertCounts && (
                       <div className="d-flex flex-wrap gap-1 pb-1">
-                        <span
-                          className="badge"
-                          style={{
-                            background: "#8b0000", fontSize: "11px", cursor: "help",
-                            animation: alertCounts.pending > 0 ? "amcIconBlink 1s infinite" : "none",
-                          }}
-                          title="AMC expiring within 50 days / expired — not called yet in this cycle"
-                        >
-                          <i className="fa-solid fa-triangle-exclamation me-1"></i>Pending Call {alertCounts.pending}
-                        </span>
                         <span className="badge bg-success" style={{ fontSize: "11px", cursor: "help" }}
                           title="Expiry alerts where customer was already called">
                           <i className="fa-solid fa-phone-volume me-1"></i>Called {alertCounts.called}/{alertCounts.total}
