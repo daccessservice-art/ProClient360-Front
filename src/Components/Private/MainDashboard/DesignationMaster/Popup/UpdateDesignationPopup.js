@@ -7,6 +7,9 @@ import { RequiredStar } from "../../../RequiredStar/RequiredStar";
 
 const PAGE_SIZE = 10;
 
+// Allows letters, numbers & special characters — but NOT only numbers
+const ONLY_NUMBERS_REGEX = /^[0-9\s]+$/;
+
 // ---------- Permission rows (edit here to add/remove modules) ----------
 const PERMISSION_GROUPS = [
   {
@@ -225,7 +228,6 @@ const UpdateDesignationPopup = ({ handleUpdate, selectedDes }) => {
   const hasPerm = (key) => designation.permissions?.includes(key) || false;
 
   const handleInputChange = (event) => {
-    event.preventDefault();
     const { name, value } = event.target;
     setDesignation((prev) => ({ ...prev, [name]: value }));
   };
@@ -240,21 +242,28 @@ const UpdateDesignationPopup = ({ handleUpdate, selectedDes }) => {
 
   const handleUpdateDesignation = async (e) => {
     e.preventDefault();
-    if (!designation.name || !designation.department) {
+
+    const trimmedName = (designation.name || "").trim();
+
+    if (!trimmedName || !designation.department) {
       return toast.error("Please fill all fields");
+    }
+    if (ONLY_NUMBERS_REGEX.test(trimmedName)) {
+      return toast.error("Designation Name cannot contain only numbers");
     }
     if (!designation.permissions || designation.permissions.length === 0) {
       return toast.error("Please select at least one permission");
     }
+
     try {
       toast.loading("Updating Designation...");
-      const data = await updateDesignation(designation);
+      const data = await updateDesignation({ ...designation, name: trimmedName });
       toast.dismiss();
-      if (data.success) {
+      if (data?.success) {
         toast.success(data.message);
         handleUpdate();
       } else {
-        toast.error(data.error);
+        toast.error(data?.error || "Failed to update designation");
       }
     } catch (error) {
       toast.dismiss();
@@ -311,7 +320,7 @@ const UpdateDesignationPopup = ({ handleUpdate, selectedDes }) => {
                   Update Designation
                 </h5>
                 <button
-                  onClick={handleUpdate}
+                  onClick={() => handleUpdate()}
                   type="button"
                   className="close px-3"
                   style={{ marginLeft: "auto" }}
@@ -415,7 +424,7 @@ const UpdateDesignationPopup = ({ handleUpdate, selectedDes }) => {
                     </button>
                     <button
                       type="button"
-                      onClick={handleUpdate}
+                      onClick={() => handleUpdate()}
                       className="w-80 btn addbtn rounded-0 Cancel_button m-2 px-4"
                     >
                       Cancel

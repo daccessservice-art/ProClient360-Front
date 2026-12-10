@@ -368,6 +368,27 @@ const UpdateProjectPopup = ({ handleUpdate, selectedProject }) => {
         }
 
         // ─── Custom category validation ──────────────────────────────
+         
+        if (!isProjectCoordinator) {
+            const fail = (msg) => {
+                setLoading(false);
+                toast.error(msg);
+            };
+            const pin = String(address.pincode || "");
+
+            if (!/[A-Za-z]/.test(updatedProject.name))
+                return fail("Product name cannot be only numbers or symbols");
+            if (!pin) return fail("Pincode is mandatory");
+            if (!/^[1-9]\d{5}$/.test(pin))
+                return fail("Please enter a valid 6-digit pincode");
+
+            if (pin !== String(selectedProject?.Address?.pincode || "")) {
+                const result = await getAddress(pin).catch(() => null);
+                if (!result || result === "Error" || !result.state)
+                    return fail("Invalid pincode, no address found");
+            }
+        }
+
         if (isCustomCategory && (!finalCategory || finalCategory.length < 2)) {
             setLoading(false);
             return toast.error(

@@ -7,6 +7,9 @@ import { RequiredStar } from "../../../RequiredStar/RequiredStar";
 
 const PAGE_SIZE = 10;
 
+// Allows letters, numbers & special characters — but NOT only numbers
+const ONLY_NUMBERS_REGEX = /^[0-9\s]+$/;
+
 // ---------- Permission rows (edit here to add/remove modules) ----------
 const PERMISSION_GROUPS = [
   {
@@ -242,18 +245,24 @@ const AddDesignationPopup = ({ handleAdd }) => {
 
   const handleDesignationAdd = async (e) => {
     e.preventDefault();
-    const payload = {
-      name,
-      department: selectedDept?.value,
-      permissions,
-    };
 
-    if (!payload.name || !payload.department) {
+    const trimmedName = name.trim();
+
+    if (!trimmedName || !selectedDept?.value) {
       return toast.error("Please fill all fields");
+    }
+    if (ONLY_NUMBERS_REGEX.test(trimmedName)) {
+      return toast.error("Designation Name cannot contain only numbers");
     }
     if (permissions.length === 0) {
       return toast.error("Please select at least one permission");
     }
+
+    const payload = {
+      name: trimmedName,
+      department: selectedDept.value,
+      permissions,
+    };
 
     toast.loading("Creating Designation...");
     const res = await createDesignation(payload);

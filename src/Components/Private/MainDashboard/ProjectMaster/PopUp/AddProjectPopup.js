@@ -265,8 +265,8 @@ const AddProjectPopup = ({ handleAdd }) => {
             return toast.error("Please select a customer");
         }
 
-        if (!name.trim()) {
-            return toast.error("Project name is required");
+        if (!/[A-Za-z]/.test(name)) {
+            return toast.error("Product name cannot be only numbers or symbols");
         }
 
         // ─── Category Validation ────────────────────────────────────
