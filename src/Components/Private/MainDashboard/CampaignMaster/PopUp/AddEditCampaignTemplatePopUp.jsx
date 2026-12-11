@@ -6,6 +6,7 @@ import {
   updateCampaignTemplate,
   submitCampaignTemplate,
   uploadCampaignImage,
+  uploadCampaignVideo,
 } from "../../../../../hooks/useCampaign";
 
 const emptyForm = { title: "", category: "MARKETING", language: "en", bodyText: "", buttons: [], questions: [], images: [] };
@@ -28,7 +29,7 @@ const AddEditCampaignTemplatePopUp = ({ handleClose, template, onSaved }) => {
           questionText: q.questionText,
           options: (q.options || []).map((o) => ({ title: o.title, description: o.description || "" })),
         })),
-        images: (template.images || []).map((img) => ({ mediaId: img.mediaId, headerHandle: img.headerHandle || null, caption: img.caption || "" })),
+        images: (template.images || []).map((img) => ({ mediaId: img.mediaId, headerHandle: img.headerHandle || null, caption: img.caption || "", mediaType: img.mediaType || "image" })),
       });
     } else {
       setForm(emptyForm);
@@ -50,7 +51,7 @@ const AddEditCampaignTemplatePopUp = ({ handleClose, template, onSaved }) => {
       const data = await uploadCampaignImage(file);
       if (data?.success) {
         const isFirstImage = form.images.length === 0;
-        setForm((f) => ({ ...f, images: [...f.images, { mediaId: data.mediaId, headerHandle: data.headerHandle || null, caption: "" }] }));
+        setForm((f) => ({ ...f, images: [...f.images, { mediaId: data.mediaId, headerHandle: data.headerHandle || null, caption: "", mediaType: "image" }] }));
         if (isFirstImage && data.headerHandle) {
           toast.success("Image uploaded — will be sent with the Initial Message once approved");
         } else if (isFirstImage && !data.headerHandle) {
@@ -68,6 +69,52 @@ const AddEditCampaignTemplatePopUp = ({ handleClose, template, onSaved }) => {
       e.target.value = "";
     }
   };
+  // ✅ NEW — video upload (MP4 / 3GP, max 16 MB). Stored in the same list as
+  // images, with mediaType "video". If it is the FIRST item, it becomes the
+  // video header of the Initial Message (needs Meta approval).
+  const [uploadingVideo, setUploadingVideo] = useState(false);
+  const handleVideoSelect = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+    if (form.images.length >= 5) {
+      toast.error("Maximum 5 images/videos per template.");
+      return;
+    }
+    if (!["video/mp4", "video/3gpp"].includes(file.type)) {
+      toast.error("Only MP4 or 3GP videos are allowed.");
+      return;
+    }
+    if (file.size > 16 * 1024 * 1024) {
+      toast.error("Video must be 16 MB or smaller (WhatsApp limit).");
+      return;
+    }
+    setUploadingVideo(true);
+    toast.loading("Uploading video... this can take a minute");
+    try {
+      const data = await uploadCampaignVideo(file);
+      toast.dismiss();
+      if (data?.success) {
+        const isFirst = form.images.length === 0;
+        setForm((f) => ({ ...f, images: [...f.images, { mediaId: data.mediaId, headerHandle: data.headerHandle || null, caption: "", mediaType: "video" }] }));
+        if (isFirst && data.headerHandle) {
+          toast.success("Video uploaded — will be sent with the Initial Message once approved");
+        } else if (isFirst && !data.headerHandle) {
+          toast.error(`Video uploaded, but can't be attached to the Initial Message (${data.headerHandleError || "unknown reason"}). It will still send after the customer's first reply instead.`, { duration: 6000 });
+        } else {
+          toast.success("Video uploaded");
+        }
+      } else {
+        toast.error(data?.error || "Failed to upload video");
+      }
+    } catch (err) {
+      toast.dismiss();
+      toast.error("Error uploading video");
+    } finally {
+      setUploadingVideo(false);
+    }
+  };
+
   const updateImageCaption = (i, caption) => {
     setForm((f) => ({ ...f, images: f.images.map((img, idx) => (idx === i ? { ...img, caption } : img)) }));
   };
@@ -291,7 +338,7 @@ const AddEditCampaignTemplatePopUp = ({ handleClose, template, onSaved }) => {
               {/* ── Images — first one sent WITH the Initial Message, rest sent after the customer's first reply ── */}
               <div className="col-12 mb-3">
                 <label className="form-label label_text">
-                  Images <span className="text-muted fw-normal">(optional, max 5)</span>
+                  Images / Videos <span className="text-muted fw-normal">(optional, max 5 · video: MP4, up to 16 MB)</span>
                 </label>
                 <small className="text-muted d-block mb-2">
                   The <strong>first image</strong> gets attached to the Initial Message itself once approved — customers see it immediately, even before replying. This requires Meta re-approval. Additional images are sent after the customer's first reply, before the questions, and never need re-approval.
@@ -307,14 +354,14 @@ const AddEditCampaignTemplatePopUp = ({ handleClose, template, onSaved }) => {
                             <span className="badge bg-warning text-dark" style={{ fontSize: "9px" }}>Sent first (if possible)</span>
                           )
                         ) : (
-                          <i className="fa-solid fa-image text-muted"></i>
+                          <i className={`fa-solid ${img.mediaType === "video" ? "fa-video" : "fa-image"} text-muted`}></i>
                         )}
                         <button type="button" className="btn btn-sm btn-outline-danger py-0 px-1" onClick={() => removeImage(i)}>
                           <i className="fa-solid fa-xmark"></i>
                         </button>
                       </div>
                       <small className="text-muted d-block mb-1" style={{ fontSize: "10px", wordBreak: "break-all" }}>
-                        ID: {img.mediaId}
+                        {img.mediaType === "video" ? "🎬 Video · " : "🖼 Image · "}ID: {img.mediaId}
                       </small>
                       <input
                         type="text"
@@ -336,9 +383,22 @@ const AddEditCampaignTemplatePopUp = ({ handleClose, template, onSaved }) => {
                       onChange={handleImageSelect}
                       disabled={uploadingImage}
                     />
-                    <label htmlFor="campaignImageUpload" className={`btn btn-sm btn-outline-secondary ${uploadingImage ? "disabled" : ""}`}>
+                    <label htmlFor="campaignImageUpload" className={`btn btn-sm btn-outline-secondary ${uploadingImage || uploadingVideo ? "disabled" : ""}`}>
                       <i className="fa-solid fa-upload me-1"></i>
                       {uploadingImage ? "Uploading..." : "+ Add image"}
+                    </label>
+                    {/* ✅ NEW — video upload */}
+                    <input
+                      type="file"
+                      accept="video/mp4,video/3gpp"
+                      id="campaignVideoUpload"
+                      style={{ display: "none" }}
+                      onChange={handleVideoSelect}
+                      disabled={uploadingVideo || uploadingImage}
+                    />
+                    <label htmlFor="campaignVideoUpload" className={`btn btn-sm btn-outline-secondary ms-2 ${uploadingVideo || uploadingImage ? "disabled" : ""}`}>
+                      <i className="fa-solid fa-video me-1"></i>
+                      {uploadingVideo ? "Uploading video..." : "+ Add video"}
                     </label>
                   </div>
                 )}

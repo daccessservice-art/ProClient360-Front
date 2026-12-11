@@ -146,6 +146,28 @@ const uploadCampaignImage = async (file) => {
   }
 };
 
+// ✅ NEW — uploads a video (MP4/3GP, max 16 MB), returns { success, mediaId, headerHandle, mediaType: 'video' }
+const uploadCampaignVideo = async (file) => {
+  try {
+    const formData = new FormData();
+    formData.append('video', file);
+    const response = await axios.post(`${url}/templates/upload-video`, formData, {
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem('token')}`,
+        'Content-Type': 'multipart/form-data',
+      },
+      timeout: 300000, // videos are bigger — allow up to 5 minutes
+    });
+    return response.data;
+  } catch (error) {
+    console.error(error);
+    if (error?.response?.status === 413) return { success: false, error: 'Video too large for the server upload limit (ask admin to raise nginx client_max_body_size to 20M).' };
+    if (error?.response?.data) return error.response.data;
+    if (error.code === 'ECONNABORTED') return { success: false, error: 'Video upload timed out — try a smaller video.' };
+    return { success: false, error: error.message || 'Could not reach the server.' };
+  }
+};
+
 // NEW — paginated, grouped-by-customer inbox view, with optional name search
 const getCampaignReplyCustomers = async (page = 1, limit = 15, search = '') => {
   try {
@@ -255,6 +277,7 @@ export {
   getCampaignReplies,
   getCampaignSessions,
   uploadCampaignImage,
+  uploadCampaignVideo,          // ✅ NEW
   getCampaignReplyCustomers,
   searchCustomersByProduct,
   parseRecipientFile,
