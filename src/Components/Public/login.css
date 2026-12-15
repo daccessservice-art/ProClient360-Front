@@ -95,8 +95,7 @@
   position: relative;
   z-index: 1;
   width: min(86vw, 1180px);
-  height: min(80vh, 680px);
-  min-height: 520px;
+  min-height: min(80vh, 680px);
   display: grid;
   grid-template-columns: 5fr 7fr;
   background: #FFFFFF;
@@ -119,12 +118,12 @@
   gap: clamp(20px, 3vh, 32px);
   padding: clamp(28px, 3vw, 44px) clamp(28px, 3.5vw, 56px);
   background: #FFFFFF;
-  overflow-y: auto;
 }
 
 .pc-form-inner {
   width: 100%;
   max-width: 380px;
+  flex-shrink: 0;
 }
 
 .pc-logo-wrap {
@@ -301,6 +300,22 @@
   text-decoration: underline;
 }
 
+/* Cloudflare Turnstile — takes no space unless a click is needed */
+.pc-turnstile:empty {
+  display: none;
+}
+
+.pc-turnstile {
+  width: 100%;
+  min-height: 65px; /* reserve space so the form doesn't jump */
+  display: flex;
+  justify-content: center;
+}
+
+.pc-turnstile iframe {
+  max-width: 100%;
+}
+
 /* Primary button with shimmer */
 .pc-btn-primary {
   position: relative;
@@ -394,6 +409,7 @@
 
 /* Customer complaint button */
 .pc-btn-complaint {
+  flex-shrink: 0;
   width: 100%;
   height: clamp(40px, 4.8vh, 46px);
   display: flex;
@@ -429,6 +445,25 @@
   background: #ECEFF9;
 }
 
+/* Company credit footer */
+.pc-login-credit {
+  padding-top: 14px;
+  border-top: 1px solid #EEF1F7;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #94A3B8;
+}
+
+.pc-login-credit p {
+  margin: 0;
+}
+
+.pc-login-credit strong {
+  font-weight: 600;
+  color: #475569;
+}
+
 /* ---------- Right: illustration ---------- */
 .pc-login-illustration-panel {
   position: relative;
@@ -457,11 +492,9 @@
 }
 
 .pc-illustration-frame {
-  position: relative;
+  position: absolute;
   z-index: 1;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
+  inset: clamp(14px, 1.6vw, 22px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -612,7 +645,7 @@
 /* ---------- Responsive ---------- */
 /* Short laptop screens (e.g. 1366x768 with browser bars) */
 @media (max-height: 720px) and (min-width: 1024px) {
-  .pc-login-card { height: 88vh; min-height: 480px; }
+  .pc-login-card { min-height: 88vh; }
   .pc-logo-wrap { margin-bottom: 14px; }
   .pc-login-subtitle { margin-bottom: 18px; }
 }
@@ -627,8 +660,10 @@
     height: auto;
     min-height: 0;
   }
-  .pc-login-form-panel { overflow: visible; }
   .pc-illustration-frame {
+    position: relative;
+    inset: auto;
+    width: 100%;
     height: 360px;
   }
 }

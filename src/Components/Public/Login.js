@@ -1,4 +1,4 @@
-import { useState, useContext, useEffect, useRef } from "react";
+import { useState, useContext, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import "./login.css";
 import toast from "react-hot-toast";
@@ -442,6 +442,74 @@ const LoginIllustration = () => {
 };
 
 
+/* ===== Cloudflare Turnstile (bot protection) ===== */
+// Cloudflare check runs ONLY on the live production build.
+// On localhost / "npm start" it is skipped automatically, whatever is in .env.
+const IS_LOCALHOST =
+  typeof window !== "undefined" &&
+  ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
+const TURNSTILE_SITE_KEY =
+  process.env.NODE_ENV === "production" && !IS_LOCALHOST
+    ? process.env.REACT_APP_TURNSTILE_SITE_KEY
+    : undefined;
+const TURNSTILE_SCRIPT_ID = "cf-turnstile-script";
+
+const TurnstileWidget = ({ siteKey, onToken, resetSignal }) => {
+  const containerRef = useRef(null);
+  const widgetIdRef = useRef(null);
+
+  useEffect(() => {
+    if (!siteKey) return undefined;
+    let cancelled = false;
+
+    const render = () => {
+      if (cancelled || !containerRef.current || !window.turnstile || widgetIdRef.current !== null) return;
+      widgetIdRef.current = window.turnstile.render(containerRef.current, {
+        sitekey: siteKey,
+        action: "login",
+        theme: "light",
+        size: "flexible",
+        appearance: "always", // always show the Cloudflare verification box
+        callback: (token) => onToken(token),
+        "expired-callback": () => onToken(""),
+        "error-callback": () => onToken(""),
+      });
+    };
+
+    if (window.turnstile) {
+      render();
+    } else {
+      let script = document.getElementById(TURNSTILE_SCRIPT_ID);
+      if (!script) {
+        script = document.createElement("script");
+        script.id = TURNSTILE_SCRIPT_ID;
+        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        script.defer = true;
+        document.head.appendChild(script);
+      }
+      script.addEventListener("load", render);
+    }
+
+    return () => {
+      cancelled = true;
+      if (widgetIdRef.current !== null && window.turnstile) {
+        window.turnstile.remove(widgetIdRef.current);
+      }
+      widgetIdRef.current = null;
+    };
+  }, [siteKey, onToken]);
+
+  // Tokens are single-use: get a fresh one after every login attempt
+  useEffect(() => {
+    if (resetSignal && widgetIdRef.current !== null && window.turnstile) {
+      window.turnstile.reset(widgetIdRef.current);
+    }
+  }, [resetSignal]);
+
+  return <div ref={containerRef} className="pc-turnstile" />;
+};
+
 /* ===== Login page ===== */
 const LEGAL_TEXT = {
   privacy: {
@@ -464,6 +532,9 @@ export const LogIn = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [legalType, setLegalType] = useState(null); // "privacy" | "terms" | null
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
+  const handleCaptchaToken = useCallback((token) => setCaptchaToken(token), []);
 
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   const openCustomerSupport = () => setIsCustomerModalOpen(true);
@@ -518,10 +589,16 @@ export const LogIn = () => {
 
   const handleLogin = async (e) => {
     e.preventDefault();
+
+    if (TURNSTILE_SITE_KEY && !captchaToken) {
+      toast.error("Security check in progress. Please wait a moment and try again.");
+      return;
+    }
+
     const fcmToken = localStorage.getItem("fcmToken");
     setLoading(true);
     try {
-      const data = await loginUser(username, password, fcmToken);
+      const data = await loginUser(username, password, fcmToken, captchaToken);
 
       // loginUser already showed the error toast
       if (!data) return;
@@ -542,6 +619,9 @@ export const LogIn = () => {
       toast.error("Something Went Wrong...");
     } finally {
       setLoading(false);
+      // Each Cloudflare token works only once
+      setCaptchaToken("");
+      setCaptchaReset((n) => n + 1);
     }
   };
 
@@ -648,10 +728,27 @@ export const LogIn = () => {
                 </div>
               </div>
 
+              {/* Cloudflare bot check */}
+              <TurnstileWidget
+                siteKey={TURNSTILE_SITE_KEY}
+                onToken={handleCaptchaToken}
+                resetSignal={captchaReset}
+              />
+
               {/* Submit */}
-              <button type="submit" className="pc-btn-primary" disabled={loading}>
+              <button
+                type="submit"
+                className="pc-btn-primary"
+                disabled={loading || (!!TURNSTILE_SITE_KEY && !captchaToken)}
+              >
                 {loading && <span className="pc-btn-spinner" />}
-                <span>{loading ? "Logging In..." : "Log In"}</span>
+                <span>
+                  {loading
+                    ? "Logging In..."
+                    : TURNSTILE_SITE_KEY && !captchaToken
+                    ? "Verifying you are human..."
+                    : "Log In"}
+                </span>
               </button>
             </form>
 
@@ -671,6 +768,14 @@ export const LogIn = () => {
             </svg>
             <span>Customer? Raise a Complaint</span>
           </button>
+
+          {/* Footer — company credit */}
+          <footer className="pc-login-credit pc-form-inner">
+            <p>
+              Powered by <strong>DAccess Security System Pvt. Ltd.</strong>
+            </p>
+            <p>© {new Date().getFullYear()} All rights reserved.</p>
+          </footer>
         </section>
 
         {/* RIGHT — Animated illustration panel */}
