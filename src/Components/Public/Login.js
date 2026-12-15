@@ -454,7 +454,7 @@ const TURNSTILE_SITE_KEY =
     : undefined;
 const TURNSTILE_SCRIPT_ID = "cf-turnstile-script";
 
-const TurnstileWidget = ({ siteKey, onToken, resetSignal }) => {
+const TurnstileWidget = ({ siteKey, onToken, onError, resetSignal }) => {
   const containerRef = useRef(null);
   const widgetIdRef = useRef(null);
 
@@ -472,7 +472,10 @@ const TurnstileWidget = ({ siteKey, onToken, resetSignal }) => {
         appearance: "always", // always show the Cloudflare verification box
         callback: (token) => onToken(token),
         "expired-callback": () => onToken(""),
-        "error-callback": () => onToken(""),
+        "error-callback": () => {
+          onToken("");
+          if (onError) onError();
+        },
       });
     };
 
@@ -498,7 +501,7 @@ const TurnstileWidget = ({ siteKey, onToken, resetSignal }) => {
       }
       widgetIdRef.current = null;
     };
-  }, [siteKey, onToken]);
+  }, [siteKey, onToken, onError]);
 
   // Tokens are single-use: get a fresh one after every login attempt
   useEffect(() => {
@@ -534,7 +537,22 @@ export const LogIn = () => {
   const [legalType, setLegalType] = useState(null); // "privacy" | "terms" | null
   const [captchaToken, setCaptchaToken] = useState("");
   const [captchaReset, setCaptchaReset] = useState(0);
-  const handleCaptchaToken = useCallback((token) => setCaptchaToken(token), []);
+  const [captchaFailed, setCaptchaFailed] = useState(false);
+  const handleCaptchaToken = useCallback((token) => {
+    setCaptchaToken(token);
+    if (token) setCaptchaFailed(false);
+  }, []);
+  const handleCaptchaError = useCallback(() => setCaptchaFailed(true), []);
+
+  // Never lock users out: if Cloudflare hasn't answered in 8 seconds,
+  // enable the button anyway and let the server decide.
+  useEffect(() => {
+    if (!TURNSTILE_SITE_KEY || captchaToken) return undefined;
+    const id = setTimeout(() => setCaptchaFailed(true), 8000);
+    return () => clearTimeout(id);
+  }, [captchaToken, captchaReset]);
+
+  const captchaWaiting = !!TURNSTILE_SITE_KEY && !captchaToken && !captchaFailed;
 
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   const openCustomerSupport = () => setIsCustomerModalOpen(true);
@@ -590,11 +608,6 @@ export const LogIn = () => {
   const handleLogin = async (e) => {
     e.preventDefault();
 
-    if (TURNSTILE_SITE_KEY && !captchaToken) {
-      toast.error("Security check in progress. Please wait a moment and try again.");
-      return;
-    }
-
     const fcmToken = localStorage.getItem("fcmToken");
     setLoading(true);
     try {
@@ -621,6 +634,7 @@ export const LogIn = () => {
       setLoading(false);
       // Each Cloudflare token works only once
       setCaptchaToken("");
+      setCaptchaFailed(false);
       setCaptchaReset((n) => n + 1);
     }
   };
@@ -732,6 +746,7 @@ export const LogIn = () => {
               <TurnstileWidget
                 siteKey={TURNSTILE_SITE_KEY}
                 onToken={handleCaptchaToken}
+                onError={handleCaptchaError}
                 resetSignal={captchaReset}
               />
 
@@ -739,13 +754,13 @@ export const LogIn = () => {
               <button
                 type="submit"
                 className="pc-btn-primary"
-                disabled={loading || (!!TURNSTILE_SITE_KEY && !captchaToken)}
+                disabled={loading || captchaWaiting}
               >
                 {loading && <span className="pc-btn-spinner" />}
                 <span>
                   {loading
                     ? "Logging In..."
-                    : TURNSTILE_SITE_KEY && !captchaToken
+                    : captchaWaiting
                     ? "Verifying you are human..."
                     : "Log In"}
                 </span>
