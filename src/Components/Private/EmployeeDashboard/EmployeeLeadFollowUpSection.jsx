@@ -130,10 +130,17 @@ export const EmployeeLeadFollowUpSection = ({ leads = [], assignedTasks = [], in
     );
   }, [userDesignation]);
 
-  // ── is this the Purchase & Store CEO? ──
+  // ── is this the Purchase & Store CEO (or ceo1)? ──
   const isPurchaseCEO = useMemo(() => {
-    const dept = userDepartment?.toLowerCase() || "";
-    const desig = userDesignation?.toLowerCase() || "";
+    const readName = (v) =>
+      typeof v === "string" ? v : (v && (v.name || v.designation || v.department)) || "";
+    const dept = readName(userDepartment).toLowerCase();
+    const desig = readName(userDesignation).toLowerCase().replace(/[\s\-_.]+/g, "");
+
+    // ✅ CHANGED: ceo1 sees the PO approval tab from ANY department
+    if (desig === "ceo1" || desig === "ceol") return true;
+
+    // ceo — only Purchase & Store department (same as before)
     return dept.includes("purchase") && dept.includes("store") && desig === "ceo";
   }, [userDepartment, userDesignation]);
 

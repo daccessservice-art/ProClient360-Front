@@ -68,20 +68,33 @@ const formatCompanyAddress = (address) => {
 
 const SIGNATURE_IMAGE_URL = '/static/assets/img/sign.png';
 
+// Reads a field that may be plain text OR an object like { name: 'ceo1' }
+const readName = (v) => {
+  if (!v) return '';
+  if (typeof v === 'string') return v;
+  if (typeof v === 'object') return v.name || v.designation || v.department || v.title || '';
+  return String(v);
+};
+
 const canUserApprovePO = () => {
   try {
     const userData = JSON.parse(localStorage.getItem('user') || '{}');
     if (userData?.user === 'company') return true;
     if (Array.isArray(userData?.permissions) && userData.permissions.includes('updatePurchaseOrder')) return true;
 
-    const dept   = (userData?.department || '').toLowerCase();
-    const desig  = (userData?.designation || '').toLowerCase();
-    // ✅ CHANGED: allowed designations for Purchase & Store dept (ceo, ceo1)
-    const ALLOWED_DESIGNATIONS = ['ceo', 'ceo1'];
-    if (dept.includes('purchase') && dept.includes('store') && ALLOWED_DESIGNATIONS.includes(desig)) return true;
+    const dept  = readName(userData?.department).toLowerCase();
+    // remove spaces, dashes, underscores, dots: "CEO-1", "ceo 1", "Ceo_1" -> "ceo1"
+    const desig = readName(userData?.designation).toLowerCase().replace(/[\s\-_.]+/g, '');
+
+    // ✅ CHANGED: ceo1 can approve from ANY department ("ceol" also accepted in case of typo)
+    if (desig === 'ceo1' || desig === 'ceol') return true;
+
+    // ceo — only Purchase & Store department (same as before)
+    if (dept.includes('purchase') && dept.includes('store') && desig === 'ceo') return true;
 
     return false;
-  } catch {
+  } catch (err) {
+    console.error('canUserApprovePO error:', err);
     return false;
   }
 };
@@ -228,7 +241,7 @@ const ViewPurchaseOrderPopUp = ({ closePopUp, selectedPO, onApproved }) => {
     }
   };
 
-  const showApproveButton = po.status === 'Pending' && canUserApprovePO();
+  const showApproveButton = String(po.status || '').toLowerCase() === 'pending' && canUserApprovePO();
 
   return (
     <div
