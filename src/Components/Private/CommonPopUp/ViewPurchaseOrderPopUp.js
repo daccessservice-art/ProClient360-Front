@@ -76,7 +76,9 @@ const canUserApprovePO = () => {
 
     const dept   = (userData?.department || '').toLowerCase();
     const desig  = (userData?.designation || '').toLowerCase();
-    if (dept.includes('purchase') && dept.includes('store') && desig === 'ceo') return true;
+    // ✅ CHANGED: allowed designations for Purchase & Store dept (ceo, ceo1)
+    const ALLOWED_DESIGNATIONS = ['ceo', 'ceo1'];
+    if (dept.includes('purchase') && dept.includes('store') && ALLOWED_DESIGNATIONS.includes(desig)) return true;
 
     return false;
   } catch {
