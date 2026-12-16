@@ -6,6 +6,9 @@ import DeletePopUP from "../../CommonPopUp/DeletePopUp";
 import UpdateEmployeePopUp from "./PopUp/UpdateEmployeePopUp";
 // ✅ NEW: HR sets yearly / quarterly / monthly sales target
 import SetTargetPopup from "./PopUp/SetTargetPopup";
+// ✅ NEW: HR adds skills (1–10 rating) + find best employee by skills
+import SetSkillsPopup, { skillLevel } from "./PopUp/SetSkillsPopup";
+import SkillMatchPopup from "./PopUp/SkillMatchPopup";
 import toast from "react-hot-toast";
 import { getEmployees, deleteEmployee } from "../../../../hooks/useEmployees";
 import { UserContext } from "../../../../context/UserContext";
@@ -25,6 +28,10 @@ export const EmployeeMasterGrid = () => {
   const [selectedEmp, setSelectedEmp] = useState(null);
   // ✅ NEW: target popup
   const [targetEmp, setTargetEmp] = useState(null);
+  // ✅ NEW: skills popup + best-match popup + list refresh after saving skills
+  const [skillsEmp, setSkillsEmp] = useState(null);
+  const [showSkillMatch, setShowSkillMatch] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [searchText, setSearchText] = useState("");
   const [search, setSearch] = useState("");
@@ -95,7 +102,15 @@ export const EmployeeMasterGrid = () => {
       }
     };
     fetchData();
-  }, [pagination.currentPage, deletePopUpShow, updatePopUpShow, AddPopUpShow, search]);
+  }, [pagination.currentPage, deletePopUpShow, updatePopUpShow, AddPopUpShow, search, refreshKey]);
+
+  // ✅ NEW: close skills popup; refresh list only when skills were saved
+  const handleSkillsClose = (saved) => {
+    setSkillsEmp(null);
+    if (saved) setRefreshKey((k) => k + 1);
+  };
+
+  const canEditEmployee = user?.permissions?.includes("updateEmployee") || user?.user === 'company';
 
   useEffect(() => {
     setPagination((prev) => ({ ...prev, currentPage: 1 }));
@@ -154,6 +169,18 @@ export const EmployeeMasterGrid = () => {
                         </div>
                       </div>
 
+                      {/* ✅ NEW: find best employee by skills */}
+                      <div className="col-12 col-lg-3 ms-auto text-end">
+                        <button
+                          onClick={() => setShowSkillMatch(true)}
+                          type="button"
+                          className="btn adbtn btn-dark"
+                          title="Find best employee by skills"
+                        >
+                          <i className="fa-solid fa-wand-magic-sparkles"></i> Best Match
+                        </button>
+                      </div>
+
                       {user?.permissions?.includes("createEmployee") || user?.user==='company' ? (
                       <div className="col-12 col-lg-2 ms-auto text-end me-5">
                           <button
@@ -184,6 +211,8 @@ export const EmployeeMasterGrid = () => {
                             <th className="align_left_td td_width">Email</th>
                             <th>Department</th>
                             <th>Designation</th>
+                            {/* ✅ NEW */}
+                            <th className="align_left_td">Skills</th>
                             <th>Action</th>
                           </tr>
                         </thead>
@@ -196,6 +225,36 @@ export const EmployeeMasterGrid = () => {
                                 <td className="align_left_td td_width">{employee?.email}</td>
                                 <td>{employee?.department && employee?.department?.name}</td>
                                 <td>{employee?.designation && employee?.designation?.name}</td>
+                                {/* ✅ NEW: top 3 skills by rating */}
+                                <td className="align_left_td">
+                                  {employee?.skills?.length ? (
+                                    <>
+                                      {[...employee.skills]
+                                        .sort((a, b) => b.rating - a.rating)
+                                        .slice(0, 3)
+                                        .map((s) => (
+                                          <span
+                                            key={s.key || s.name}
+                                            className={`badge ${skillLevel(s.rating).className} me-1 mb-1`}
+                                            title={`${s.name}: ${s.rating}/10 (${skillLevel(s.rating).label})`}
+                                          >
+                                            {s.name} {s.rating}
+                                          </span>
+                                        ))}
+                                      {employee.skills.length > 3 && (
+                                        <span
+                                          className="badge bg-light text-dark border cursor-pointer"
+                                          onClick={() => canEditEmployee && setSkillsEmp(employee)}
+                                          title={[...employee.skills].sort((a, b) => b.rating - a.rating).slice(3).map((s) => `${s.name} ${s.rating}/10`).join(", ")}
+                                        >
+                                          +{employee.skills.length - 3}
+                                        </span>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <span className="text-muted small">—</span>
+                                  )}
+                                </td>
                                 <td>
                                   {user?.permissions?.includes("updateEmployee") || user?.user === 'company' ? (
                                     <span
@@ -218,6 +277,17 @@ export const EmployeeMasterGrid = () => {
                                   ) : (
                                     ""
                                   )}
+                                  {/* ✅ NEW: Set skills (1–10) */}
+                                  {canEditEmployee ? (
+                                    <span
+                                      onClick={() => setSkillsEmp(employee)}
+                                      title="Set skills"
+                                    >
+                                      <i className="fa-solid fa-star text-warning cursor-pointer me-3"></i>
+                                    </span>
+                                  ) : (
+                                    ""
+                                  )}
                                   {user?.permissions?.includes("deleteEmployee") || user?.user === 'company' ? (
                                     <span
                                       onClick={() =>
@@ -235,7 +305,7 @@ export const EmployeeMasterGrid = () => {
                             ))
                           ) : (
                             <tr>
-                              <td colSpan="6" className="text-center">
+                              <td colSpan="7" className="text-center">
                                 No data found
                               </td>
                             </tr>
@@ -344,6 +414,14 @@ export const EmployeeMasterGrid = () => {
       {/* ✅ NEW: Sales target popup */}
       {targetEmp ? (
         <SetTargetPopup employee={targetEmp} handleClose={() => setTargetEmp(null)} />
+      ) : null}
+      {/* ✅ NEW: Skills popup */}
+      {skillsEmp ? (
+        <SetSkillsPopup employee={skillsEmp} handleClose={handleSkillsClose} />
+      ) : null}
+      {/* ✅ NEW: Best match popup */}
+      {showSkillMatch ? (
+        <SkillMatchPopup handleClose={() => setShowSkillMatch(false)} />
       ) : null}
     </>
   );

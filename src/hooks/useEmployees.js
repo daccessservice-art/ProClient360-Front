@@ -4,6 +4,12 @@ import toast from 'react-hot-toast';
 const baseUrl= process.env.REACT_APP_API_URL;
 const url=baseUrl+"/api/employee";
 
+const authHeader = () => ({
+  headers: {
+    Authorization: `Bearer ${localStorage.getItem('token')}`
+  }
+});
+
 const getEmployees = async (page, limit, search= null) => {
   try {
     const response = await axios.get(`${url}?q=${search}&page=${page}&limit=${limit}`,{
@@ -15,7 +21,7 @@ const getEmployees = async (page, limit, search= null) => {
     const data = response.data;
 
     return data;
-  } 
+  }
   catch (error) {
     console.error( error?.response?.data);
     return error?.response?.data;
@@ -72,7 +78,7 @@ const updateEmployee = async (updatedEmployeeData) => {
     return data;
   } catch (error) {
     console.error(error);
-    toast.error(error.response.data.error); 
+    toast.error(error.response.data.error);
    }
 };
 
@@ -107,11 +113,57 @@ const getEmployeeDashboard = async () => {
     }
 
     return data;
-  } 
+  }
   catch (error) {
     console.error(error);
     toast.error(error.response.data.error);  }
 };
 
-  
-export { getEmployees , getEmployee, createEmployee,  updateEmployee, deleteEmployee,getEmployeeDashboard };
+// ================= ✅ NEW: EMPLOYEE SKILLS =================
+
+// HR saves full skill list of one employee: [{ name, rating (1-10), notes }]
+const updateEmployeeSkills = async (employeeId, skills) => {
+  try {
+    const response = await axios.put(`${url}/${employeeId}/skills`, { skills }, authHeader());
+    return response.data;
+  } catch (error) {
+    console.error(error);
+    return error?.response?.data || { success: false, error: 'Skills not saved' };
+  }
+};
+
+// all skills already used in the company (for suggestions)
+const getSkillList = async () => {
+  try {
+    const response = await axios.get(`${url}/skills/list`, authHeader());
+    return response.data;
+  } catch (error) {
+    console.error(error);
+    return error?.response?.data || { success: false, error: 'Could not load skills' };
+  }
+};
+
+// best employees for skills or for ticket / service / task text
+// matchEmployeesBySkills({ skills: ['CCTV'] })  or  matchEmployeesBySkills({ text: 'camera issue' })
+const matchEmployeesBySkills = async (payload) => {
+  try {
+    const response = await axios.post(`${url}/skills/match`, payload, authHeader());
+    return response.data;
+  } catch (error) {
+    console.error(error);
+    return error?.response?.data || { success: false, error: 'Could not match employees' };
+  }
+};
+
+
+export {
+  getEmployees,
+  getEmployee,
+  createEmployee,
+  updateEmployee,
+  deleteEmployee,
+  getEmployeeDashboard,
+  updateEmployeeSkills,
+  getSkillList,
+  matchEmployeesBySkills,
+};
