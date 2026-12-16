@@ -308,12 +308,18 @@
 .pc-turnstile {
   width: 100%;
   min-height: 65px; /* reserve space so the form doesn't jump */
-  display: flex;
-  justify-content: center;
+}
+
+/* Stretch the Cloudflare box to the same width as the input fields */
+.pc-turnstile > div,
+.pc-turnstile iframe {
+  width: 100% !important;
+  max-width: 100%;
+  display: block;
 }
 
 .pc-turnstile iframe {
-  max-width: 100%;
+  border-radius: 10px;
 }
 
 /* Primary button with shimmer */
