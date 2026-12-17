@@ -13,8 +13,12 @@ import AMCCallPopUp, { OUTCOME_COLORS, fmtDateTime } from "../MainDashboard/OldA
 import { getPendingApprovalProjects, approveProject, rejectProject } from "../../../hooks/useProjects";
 import ViewProjectApprovalPopUp from "./ViewProjectApprovalPopUp";
 
-// ── ✅ NEW: only this designation can approve projects ──
-const PROJECT_APPROVER_DESIGNATION = "director customer delight";
+// ── ✅ CHANGED: these designations can approve projects ──
+const PROJECT_APPROVER_DESIGNATIONS = [
+  "director customer delight",
+  "director customer delight1",
+  "director customer delight 1",
+];
 
 // ── designations allowed to see the AMC Expiry Alerts tab (case-insensitive) ──
 const AMC_ALERT_DESIGNATIONS = ["amc executive", "amc executives", "vice president", "service manager"];
@@ -160,7 +164,7 @@ export const EmployeeLeadFollowUpSection = ({ leads = [], assignedTasks = [], in
   // ── ✅ NEW: is this the Director Customer Delight? ──
   const isProjectApprover = useMemo(() => {
     const d = (userDesignation || "").toLowerCase().replace(/\s+/g, " ").trim();
-    return d === PROJECT_APPROVER_DESIGNATION;
+    return PROJECT_APPROVER_DESIGNATIONS.includes(d);
   }, [userDesignation]);
 
   // ── ✅ NEW: fetch projects waiting for approval ──
