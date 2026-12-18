@@ -38,7 +38,7 @@ const SendCampaignPopUp = ({ handleClose, onSent }) => {
   const [uploadChecked, setUploadChecked] = useState(new Set()); // indices into uploadedRecipients
   const [fileParsing, setFileParsing] = useState(false);
 
-  const itemsPerPage = 40;
+  const itemsPerPage = 20; // ✅ 20 customers per page
 
   useEffect(() => {
     const fetchTemplates = async () => {
@@ -279,6 +279,22 @@ const SendCampaignPopUp = ({ handleClose, onSent }) => {
     } finally {
       setSending(false);
     }
+  };
+
+  // ✅ NEW — page number buttons: 1 … 4 5 [6] 7 8 … 74
+  const totalPages = pagination.totalPages || 1;
+  const pageNumbers = useMemo(() => {
+    const pages = [];
+    const start = Math.max(1, currentPage - 2);
+    const end = Math.min(totalPages, currentPage + 2);
+    if (start > 1) { pages.push(1); if (start > 2) pages.push("..."); }
+    for (let i = start; i <= end; i++) pages.push(i);
+    if (end < totalPages) { if (end < totalPages - 1) pages.push("..."); pages.push(totalPages); }
+    return pages;
+  }, [currentPage, totalPages]);
+  const goToPage = (p) => {
+    if (p < 1 || p > totalPages || p === currentPage) return;
+    setCurrentPage(p);
   };
 
   const selectedCountOnPage = eligibleOnPage.filter((c) => checkedIds.has(c._id)).length;
@@ -536,22 +552,42 @@ const SendCampaignPopUp = ({ handleClose, onSent }) => {
                 </div>
 
                 {pagination.totalPages > 1 && (
-                  <div className="text-center mt-2">
+                  <div className="d-flex justify-content-center align-items-center flex-wrap gap-1 mt-2">
                     <button
-                      className="btn btn-sm btn-dark me-2"
-                      disabled={!pagination.hasPrevPage || customersLoading}
-                      onClick={() => setCurrentPage((p) => p - 1)}
+                      type="button"
+                      className="btn btn-sm btn-dark"
+                      disabled={currentPage <= 1 || customersLoading}
+                      onClick={() => goToPage(currentPage - 1)}
                     >
                       Prev
                     </button>
-                    <small className="text-muted">Page {currentPage} of {pagination.totalPages}</small>
+                    {pageNumbers.map((p, i) =>
+                      p === "..." ? (
+                        <span key={`dots-${i}`} className="px-1 text-muted">…</span>
+                      ) : (
+                        <button
+                          type="button"
+                          key={p}
+                          className={`btn btn-sm ${p === currentPage ? "btn-primary" : "btn-outline-secondary"}`}
+                          style={{ minWidth: 34 }}
+                          disabled={customersLoading}
+                          onClick={() => goToPage(p)}
+                        >
+                          {p}
+                        </button>
+                      )
+                    )}
                     <button
-                      className="btn btn-sm btn-dark ms-2"
-                      disabled={!pagination.hasNextPage || customersLoading}
-                      onClick={() => setCurrentPage((p) => p + 1)}
+                      type="button"
+                      className="btn btn-sm btn-dark"
+                      disabled={currentPage >= totalPages || customersLoading}
+                      onClick={() => goToPage(currentPage + 1)}
                     >
                       Next
                     </button>
+                    <small className="text-muted w-100 text-center">
+                      Page {currentPage} of {totalPages} · 20 per page
+                    </small>
                   </div>
                 )}
               </div>
