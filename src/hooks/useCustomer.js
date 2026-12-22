@@ -245,9 +245,19 @@ const exportCustomersPDF = async () => {
   }
 };
 
-const exportCustomersExcel = async () => {
+// ── Turns the selected Customer Master filters into query params for Excel export ──
+const buildExportParams = (filters = {}) => {
+  const params = {};
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value && value.trim() !== '') params[key] = value;
+  });
+  return params;
+};
+
+const exportCustomersExcel = async (filters = {}) => {
   try {
     const response = await axios.get(`${url}/export/excel`, {
+      params: buildExportParams(filters),
       headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
       responseType: 'blob'
     });
@@ -344,9 +354,10 @@ const exportNotVerifiedCustomersPDF = async () => {
 };
 
 // ── Verified Customers Excel Export (NEW) ──
-const exportVerifiedCustomersExcel = async () => {
+const exportVerifiedCustomersExcel = async (filters = {}) => {
   try {
     const response = await axios.get(`${url}/export/excel/verified`, {
+      params: buildExportParams(filters),
       headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
       responseType: 'blob'
     });
@@ -379,9 +390,10 @@ const exportVerifiedCustomersExcel = async () => {
 };
 
 // ── Not Verified Customers Excel Export (NEW) ──
-const exportNotVerifiedCustomersExcel = async () => {
+const exportNotVerifiedCustomersExcel = async (filters = {}) => {
   try {
     const response = await axios.get(`${url}/export/excel/not-verified`, {
+      params: buildExportParams(filters),
       headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
       responseType: 'blob'
     });

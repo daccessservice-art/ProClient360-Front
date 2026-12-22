@@ -249,13 +249,23 @@ export const CustomerMasterGrid = () => {
     } catch { toast.error("An unexpected error occurred while exporting PDF"); }
   };
 
+  // ── Filters currently applied to the table — sent with every Excel export ──
+  const exportFilters = {
+    q: search,
+    createdBy: createdByFilter,
+    ownedBy: ownedByFilter,
+    priority: priorityFilter,
+    industryType: industryTypeFilter,
+    customerType: customerTypeFilter,
+  };
+
   const handleExportExcel = async () => {
     if (!canExport) {
       toast.error("Your designation does not have permission to export customer data.");
       return;
     }
     try {
-      const result = await exportCustomersExcel();
+      const result = await exportCustomersExcel(exportFilters);
       if (result.success) { toast.success(result.message); } else { toast.error(result.error || "Failed to export Excel"); }
     } catch { toast.error("An unexpected error occurred while exporting Excel"); }
   };
@@ -289,7 +299,7 @@ export const CustomerMasterGrid = () => {
       return;
     }
     try {
-      const result = await exportVerifiedCustomersExcel();
+      const result = await exportVerifiedCustomersExcel(exportFilters);
       if (result.success) { toast.success(result.message); } else { toast.error(result.error || "Failed to export Verified Excel"); }
     } catch { toast.error("An unexpected error occurred while exporting Verified Excel"); }
   };
@@ -300,7 +310,7 @@ export const CustomerMasterGrid = () => {
       return;
     }
     try {
-      const result = await exportNotVerifiedCustomersExcel();
+      const result = await exportNotVerifiedCustomersExcel(exportFilters);
       if (result.success) { toast.success(result.message); } else { toast.error(result.error || "Failed to export Not Verified Excel"); }
     } catch { toast.error("An unexpected error occurred while exporting Not Verified Excel"); }
   };
