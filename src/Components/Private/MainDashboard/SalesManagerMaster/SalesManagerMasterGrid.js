@@ -1,4 +1,4 @@
-import { useState, useEffect, useContext, useCallback } from "react";
+import { useState, useEffect, useContext, useCallback, useMemo } from "react";
 import axios from "axios";
 import { Header } from "../Header/Header";
 import { Sidebar } from "../Sidebar/Sidebar";
@@ -20,9 +20,42 @@ import TransferOwnershipPopUp from "../SalesMaster/PopUp/TransferOwnershipPopUp"
 const ALL_LEADS_URL = `${process.env.REACT_APP_API_URL}/api/leads/all-leads`;
 const EMP_LEADS_URL = `${process.env.REACT_APP_API_URL}/api/leads/employee-leads`;
 
+// ══════════════════════════════════════════════════════════════
+// ✅ NEW: Product filter + "Campaign" source
+// ══════════════════════════════════════════════════════════════
+const PRODUCT_LIST = [
+  'Surveillance System', 'Access Control System', 'TurnKey Project', 'Alleviz',
+  'CafeLive', 'WorksJoy', 'WorksJoy Blu', 'Fire Alarm System', 'Fire Hydrant System',
+  'IDS', 'AI Face Machines', 'Entrance Automation', 'Guard Tour System',
+  'Home Automation', 'IP PA and Communication System', 'CRM', 'Security Systems',
+  'KMS', 'VMS', 'PMS', 'Boom Barrier System', 'Tripod System', 'Flap Barrier System',
+  'EPBX System', 'CMS', 'Lift Eliviter System', 'AV6', 'Walky Talky System',
+  'Device Management System', 'VisionIQ', 'CineMind', 'Extracto', 'Virtual Agent', 'LAN Cabling Activity',
+];
+
+// One lead can have many products ("CRM, VMS"). Returns the PRODUCT_LIST names in the lead;
+// a product that is not in the list (or is empty) counts as "Other".
+const getLeadProducts = (lead) => {
+  const parts = (lead.QUERY_PRODUCT_NAME || '').split(',').map(p => p.trim()).filter(Boolean);
+  if (parts.length === 0) return ['Other'];
+  const found = new Set();
+  parts.forEach(part => {
+    const text = ` ${part.toLowerCase().replace(/\s+/g, ' ')} `;
+    const hits = PRODUCT_LIST.filter(p => text.includes(` ${p.toLowerCase()} `));
+    // "WorksJoy Blu" must not also count as "WorksJoy"
+    const best = hits.filter(p => !hits.some(o => o !== p && o.toLowerCase().includes(p.toLowerCase())));
+    if (best.length > 0) best.forEach(p => found.add(p)); else found.add('Other');
+  });
+  return [...found];
+};
+
+const CAMPAIGN_SOURCE = 'Campaign';
+const isCampaignLead = (lead) =>
+  lead.isCampaignLead === true || ['campaign', 'whatsapp campaign'].includes((lead.SOURCE || '').trim().toLowerCase());
+
 // ── Amount Total Summary Popup ────────────────────────────────────────────────
 const AmountTotalPopup = ({ funnelLeads, filters }) => {
-  const hasFilter = filters.status || filters.source || filters.callLeads;
+  const hasFilter = filters.status || filters.source || filters.callLeads || filters.product;
   if (!hasFilter) return null;
 
   const leadsWithAmount = funnelLeads.filter(l => l.quotation > 0);
@@ -37,6 +70,7 @@ const AmountTotalPopup = ({ funnelLeads, filters }) => {
   if (filters.status)    filterParts.push(filters.status);
   if (filters.source)    filterParts.push(filters.source);
   if (filters.callLeads) filterParts.push(filters.callLeads);
+  if (filters.product)   filterParts.push(filters.product);
   const filterLabel = filterParts.join(' · ');
 
   const rows = [
@@ -127,7 +161,10 @@ export const SalesManagerMasterGrid = () => {
   // ── UPDATED: added followUp filter ('today' | 'overdue' | null) ──
   const [filters, setFilters] = useState({
     status: null, date: null, callLeads: null, source: null, searchTerm: "", followUp: null,
+    product: null, // ✅ NEW
   });
+  // ✅ NEW: "Campaign" is filtered here in the page, so it is not sent to the API as a source
+  const apiSource = filters.source === CAMPAIGN_SOURCE ? null : filters.source;
 
   const [debouncedSearch, setDebouncedSearch] = useState("");
   useEffect(() => {
@@ -149,7 +186,7 @@ export const SalesManagerMasterGrid = () => {
 
   const { data, loading, error, refetch } = useSalesManagerTeam(
     selectedEmployee?._id, pagination.currentPage, itemsPerPage,
-    { ...filters, searchTerm: debouncedSearch }
+    { ...filters, source: apiSource, searchTerm: debouncedSearch }
   );
 
   const fetchFunnelLeads = useCallback(async () => {
@@ -159,7 +196,7 @@ export const SalesManagerMasterGrid = () => {
       const url   = isAll ? ALL_LEADS_URL : `${EMP_LEADS_URL}/${selectedEmployee._id}`;
       const params = {
         page: 1, limit: 99999,
-        ...(filters.source    && { source:    filters.source    }),
+        ...(apiSource         && { source:    apiSource         }),
         ...(filters.date      && { date:      filters.date      }),
         ...(filters.status    && { status:    filters.status    }),
         ...(filters.callLeads && { callLeads: filters.callLeads }),
@@ -174,7 +211,7 @@ export const SalesManagerMasterGrid = () => {
       console.error("Funnel leads fetch error:", err);
       setFunnelLeads([]);
     } finally { setFunnelLoading(false); }
-  }, [selectedEmployee?._id, filters.source, filters.date, filters.status, filters.callLeads, debouncedSearch]);
+  }, [selectedEmployee?._id, apiSource, filters.date, filters.status, filters.callLeads, debouncedSearch]);
 
   useEffect(() => { fetchFunnelLeads(); }, [fetchFunnelLeads]);
   useEffect(() => { if (viewMode === "funnel") fetchFunnelLeads(); }, [viewMode]);
@@ -214,14 +251,14 @@ export const SalesManagerMasterGrid = () => {
   // ── NEW: reset follow-up page whenever any filter / employee changes ──
   useEffect(() => {
     setFollowUpPage(1);
-  }, [filters.followUp, filters.status, filters.date, filters.source, filters.callLeads, debouncedSearch, selectedEmployee?._id]);
+  }, [filters.followUp, filters.product, filters.status, filters.date, filters.source, filters.callLeads, debouncedSearch, selectedEmployee?._id]);
 
   const isAllMode      = selectedEmployee._id === "all";
-  const hasAmountFilter = !!(filters.status || filters.source || filters.callLeads);
+  const hasAmountFilter = !!(filters.status || filters.source || filters.callLeads || filters.product);
 
   // ── UPDATED: page change works for both normal + follow-up mode ──
   const handlePageChange = (page) => {
-    if (filters.followUp) {
+    if (isPageFilterMode) {
       if (page >= 1 && page <= followUpTotalPages) setFollowUpPage(page);
       return;
     }
@@ -264,13 +301,13 @@ export const SalesManagerMasterGrid = () => {
       setSelectedEmployee(employee || { _id: "all", name: "All Leads" });
     }
     setPagination(prev => ({ ...prev, currentPage: 1 }));
-    setFilters({ status: null, date: null, callLeads: null, source: null, searchTerm: "", followUp: null });
+    setFilters({ status: null, date: null, callLeads: null, source: null, searchTerm: "", followUp: null, product: null });
     setDebouncedSearch("");
   };
 
   const resetSearch  = () => { setFilters(prev => ({ ...prev, searchTerm: "" })); setDebouncedSearch(""); };
   const resetFilters = () => {
-    setFilters({ status: null, date: null, callLeads: null, source: null, searchTerm: "", followUp: null });
+    setFilters({ status: null, date: null, callLeads: null, source: null, searchTerm: "", followUp: null, product: null });
     setDebouncedSearch(""); setPagination(prev => ({ ...prev, currentPage: 1 })); setFollowUpPage(1); refetch();
   };
 
@@ -310,15 +347,28 @@ export const SalesManagerMasterGrid = () => {
 
   // ── NEW: Follow-up filter (client-side on full filtered list) ──
   const isFollowUpMode     = !!filters.followUp;
-  const todayFollowUpLeads = funnelLeads.filter(l => getFollowUpStatus(l.nextFollowUpDate, l.STATUS) === "today");
-  const overdueLeads       = funnelLeads.filter(l => getFollowUpStatus(l.nextFollowUpDate, l.STATUS) === "overdue");
+  // ✅ NEW: product + campaign filter works on the full lead list, same way as follow-up
+  const matchesPageFilters = (l) =>
+    (!filters.product || getLeadProducts(l).includes(filters.product)) &&
+    (filters.source !== CAMPAIGN_SOURCE || isCampaignLead(l));
+  const isPageFilterMode   = isFollowUpMode || !!filters.product || filters.source === CAMPAIGN_SOURCE;
+  const pageFilteredLeads  = funnelLeads.filter(matchesPageFilters);
+  const productCounts      = useMemo(() => {
+    const counts = {};
+    funnelLeads
+      .filter(l => filters.source !== CAMPAIGN_SOURCE || isCampaignLead(l))
+      .forEach(l => getLeadProducts(l).forEach(p => { counts[p] = (counts[p] || 0) + 1; }));
+    return counts;
+  }, [funnelLeads, filters.source]);
+  const todayFollowUpLeads = pageFilteredLeads.filter(l => getFollowUpStatus(l.nextFollowUpDate, l.STATUS) === "today");
+  const overdueLeads       = pageFilteredLeads.filter(l => getFollowUpStatus(l.nextFollowUpDate, l.STATUS) === "overdue");
   const followUpLeads      = filters.followUp === "today" ? todayFollowUpLeads
-                           : filters.followUp === "overdue" ? overdueLeads : [];
+                           : filters.followUp === "overdue" ? overdueLeads : pageFilteredLeads;
   const followUpTotalPages = Math.max(1, Math.ceil(followUpLeads.length / itemsPerPage));
   const followUpLabel      = filters.followUp === "today" ? "Today's Follow-Up" : "Overdue Follow-Up";
 
   // Pagination object used by table + pager (works for both modes)
-  const pg = isFollowUpMode
+  const pg = isPageFilterMode
     ? {
         currentPage: followUpPage,
         totalPages:  followUpLeads.length > 0 ? followUpTotalPages : 0,
@@ -333,7 +383,7 @@ export const SalesManagerMasterGrid = () => {
       const url   = isAll ? ALL_LEADS_URL : `${EMP_LEADS_URL}/${selectedEmployee._id}`;
       const params = {
         page: 1, limit: 99999,
-        ...(filters.source    && { source:    filters.source    }),
+        ...(apiSource         && { source:    apiSource         }),
         ...(filters.date      && { date:      filters.date      }),
         ...(filters.status    && { status:    filters.status    }),
         ...(filters.callLeads && { callLeads: filters.callLeads }),
@@ -349,7 +399,7 @@ export const SalesManagerMasterGrid = () => {
   const handlePrintReport = async () => {
     setGeneratingPDF(true); toast.loading("Preparing report...");
     try {
-      let leads = await fetchAllLeadsForPDF(); toast.dismiss();
+      let leads = (await fetchAllLeadsForPDF()).filter(matchesPageFilters); toast.dismiss();
       // ── NEW: apply follow-up filter to PDF too ──
       if (filters.followUp) {
         leads = leads.filter(l => getFollowUpStatus(l.nextFollowUpDate, l.STATUS) === filters.followUp);
@@ -360,6 +410,7 @@ export const SalesManagerMasterGrid = () => {
         `Employee: ${employeeName}`,
         filters.date      ? `Date: ${filters.date}`       : null,
         filters.source    ? `Source: ${filters.source}`   : null,
+        filters.product   ? `Product: ${filters.product}` : null,
         filters.status    ? `Status: ${filters.status}`   : null,
         filters.callLeads ? `Leads: ${filters.callLeads}` : null,
         filters.followUp  ? `Follow-Up: ${filters.followUp === 'today' ? "Today's Follow-Ups" : 'Overdue'}` : null,
@@ -453,7 +504,7 @@ export const SalesManagerMasterGrid = () => {
     setGeneratingExcel(true);
     const toastId = toast.loading("Preparing Excel...");
     try {
-      let leads = await fetchAllLeadsForPDF();
+      let leads = (await fetchAllLeadsForPDF()).filter(matchesPageFilters);
       if (filters.followUp) {
         leads = leads.filter(l => getFollowUpStatus(l.nextFollowUpDate, l.STATUS) === filters.followUp);
       }
@@ -470,6 +521,7 @@ export const SalesManagerMasterGrid = () => {
         `Employee: ${employeeName}`,
         filters.date      ? `Date: ${filters.date}`       : null,
         filters.source    ? `Source: ${filters.source}`   : null,
+        filters.product   ? `Product: ${filters.product}` : null,
         filters.status    ? `Status: ${filters.status}`   : null,
         filters.callLeads ? `Leads: ${filters.callLeads}` : null,
         filters.followUp  ? `Follow-Up: ${filters.followUp === 'today' ? "Today's Follow-Ups" : 'Overdue'}` : null,
@@ -580,10 +632,10 @@ export const SalesManagerMasterGrid = () => {
   const canTransferOwnership = user?.user === 'company' || user?.permissions?.includes('updateLead');
 
   // ── UPDATED: table rows come from follow-up list when follow-up filter is active ──
-  const displayLeads = isFollowUpMode
+  const displayLeads = isPageFilterMode
     ? followUpLeads.slice((followUpPage - 1) * itemsPerPage, followUpPage * itemsPerPage)
     : data?.leads;
-  const funnelViewLeads = isFollowUpMode ? followUpLeads : funnelLeads;
+  const funnelViewLeads = isPageFilterMode ? followUpLeads : funnelLeads;
   const colSpan = isAllMode ? 12 : 11;
 
   return (
@@ -662,6 +714,18 @@ export const SalesManagerMasterGrid = () => {
                       <option value="all">— All Leads —</option>
                       {salesEmployees.map(emp => (
                         <option key={emp._id} value={emp._id}>{emp.name} — {emp.department?.name || "N/A"}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {/* ✅ NEW: Product filter */}
+                  <div className="col-12 col-lg-5">
+                    <label className="form-label fw-semibold mb-1">
+                      <i className="fa-solid fa-box me-2 text-primary"></i>Select Product
+                    </label>
+                    <select className="form-select" value={filters.product || ""} onChange={e => handleChange("product", e.target.value)}>
+                      <option value="">— All Products —</option>
+                      {[...PRODUCT_LIST, "Other"].map(p => (
+                        <option key={p} value={p}>{p} ({productCounts[p] || 0})</option>
                       ))}
                     </select>
                   </div>
@@ -760,6 +824,7 @@ export const SalesManagerMasterGrid = () => {
                               <option value="Website">Website</option>
                               <option value="Walk-In">Walk-In</option>
                               <option value="Direct">Direct</option>
+                              <option value={CAMPAIGN_SOURCE}>Campaign</option>
                               <option value="Other">Other</option>
                             </select>
                           </div>

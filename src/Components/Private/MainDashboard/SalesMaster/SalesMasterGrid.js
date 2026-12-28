@@ -23,6 +23,7 @@ import ChatbotDrawer from "./PopUp/ChatbotDrawer";
 import SurveyEngineerWorkPopup from "./PopUp/SurveyEngineerWorkPopup";
 
 const ALL_LEADS_URL = `${process.env.REACT_APP_API_URL}/api/leads/my-leads`;
+const LEADS_URL = `${process.env.REACT_APP_API_URL}/api/leads`; // ✅ NEW: reopen + double lead check
 
 // ── Today's Action hover popup ────────────────────────────────────────────────
 const TodayActionHoverPopup = ({ lead, sidebarW, onMouseEnter, onMouseLeave }) => {
@@ -210,6 +211,11 @@ export const SalesMasterGrid = () => {
   const [surveyWorkPopup, setSurveyWorkPopup] = useState(false);
   const [selectedSurveyLead, setSelectedSurveyLead] = useState(null);
 
+  // ✅ NEW: Lost lead reopen + double lead alert
+  const [reopenTarget, setReopenTarget] = useState(null);
+  const [reopening, setReopening] = useState(false);
+  const [duplicateAlert, setDuplicateAlert] = useState(null); // { leadData, duplicates }
+
   const fetchAllLeadsForFunnel = useCallback(async () => {
     setFunnelLoading(true);
     try {
@@ -292,7 +298,30 @@ export const SalesMasterGrid = () => {
   const resetFilters = () => { setFilters({ status: null, date: null, callLeads: null, source: null, searchTerm: "", followUpToday: false, todayAction: false }); setAllLeads([]); setPagination(prev => ({ ...prev, currentPage: 1 })); refetch(); };
   const handleOpenAddModal = () => setIsAddModalVisible(true);
   const handleCloseAddModal = () => setIsAddModalVisible(false);
-  const handleAddLeadSubmit = async (leadData) => { toast.loading("Adding lead..."); const res = await createLead(leadData); toast.dismiss(); if (res?.success) { toast.success(res?.message || "Lead added!"); handleCloseAddModal(); setAllLeads([]); setPagination(prev => ({ ...prev, currentPage: 1 })); refetch(); fetchAllLeadsForFunnel(); } else { toast.error(res?.error || "Failed"); } };
+  // ✅ NEW: same Product + Mobile + Company → show alert first (employee can still add the lead)
+  const handleAddLeadSubmit = async (leadData) => {
+    try {
+      const { SENDER_MOBILE, SENDER_COMPANY, QUERY_PRODUCT_NAME } = leadData;
+      const response = await axios.post(`${LEADS_URL}/check-duplicate`, { SENDER_MOBILE, SENDER_COMPANY, QUERY_PRODUCT_NAME }, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+      if (response.data?.isDuplicate) { setDuplicateAlert({ leadData, duplicates: response.data.duplicates || [] }); return; }
+    } catch (err) { console.error('Double lead check failed:', err); } // check failed → add lead as normal
+    await saveNewLead(leadData);
+  };
+  const handleAddDuplicateAnyway = () => { const { leadData } = duplicateAlert; setDuplicateAlert(null); saveNewLead(leadData); };
+
+  // ✅ NEW: only the assigned sales employee can reopen his own Lost lead
+  const canReopenLead = (lead) => lead.STATUS === 'Lost' && !!user?._id && lead.assignedTo?._id === user._id;
+  const handleReopenConfirm = async () => {
+    if (!reopenTarget) return;
+    setReopening(true);
+    try {
+      const response = await axios.put(`${LEADS_URL}/reopen/${reopenTarget._id}`, {}, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+      toast.success(response.data?.message || 'Lead reopened!');
+      setReopenTarget(null); refetch(); fetchAllLeadsForFunnel();
+    } catch (err) { toast.error(err.response?.data?.error || 'Failed to reopen lead'); } finally { setReopening(false); }
+  };
+
+  const saveNewLead = async (leadData) => { toast.loading("Adding lead..."); const res = await createLead(leadData); toast.dismiss(); if (res?.success) { toast.success(res?.message || "Lead added!"); handleCloseAddModal(); setAllLeads([]); setPagination(prev => ({ ...prev, currentPage: 1 })); refetch(); fetchAllLeadsForFunnel(); } else { toast.error(res?.error || "Failed"); } };
 
   const showPopup = (lead) => { if (hideTimerRef.current) { clearTimeout(hideTimerRef.current); hideTimerRef.current = null; } setHoverLead(lead); };
   const scheduleHide = () => { hideTimerRef.current = setTimeout(() => setHoverLead(null), 250); };
@@ -417,6 +446,7 @@ export const SalesMasterGrid = () => {
                                 const todayStr = new Date().toDateString();
                                 const hasTodayAction = isTodayActionMode && (lead.previousActions || []).some(a => new Date(a.createdAt).toDateString() === todayStr);
                                 const hasAmount = lead.quotation > 0;
+                                const sameLeads = data.duplicateLeads?.[lead._id] || []; // ✅ NEW: double lead
                                 return (
                                   <tr key={lead._id} className={hasTodayAction ? "row-today-action" : isToday ? "row-today-followup" : isOverdue ? "row-overdue-followup" : ""} onMouseEnter={() => handleRowMouseEnter(lead)} onMouseLeave={handleRowMouseLeave} style={isTodayActionMode ? { cursor: 'default' } : {}}>
                                     <td className="text-center">{(pagination.currentPage - 1) * itemsPerPage + index + 1}</td>
@@ -427,6 +457,12 @@ export const SalesMasterGrid = () => {
                                         {(lead.isAMCLead || lead.SOURCE === 'AMC Renewal') && (
                                           <span className="badge ms-2" style={{ background: '#0e7490', color: '#fff', fontSize: '.68rem', whiteSpace: 'nowrap' }} title="Created from Old AMC History (AMC Renewal)">
                                             <i className="fa-solid fa-rotate me-1"></i>AMC
+                                          </span>
+                                        )}
+                                        {/* ✅ NEW: double lead alert */}
+                                        {sameLeads.length > 0 && (
+                                          <span className="badge ms-2" style={{ background: '#7c3aed', color: '#fff', fontSize: '.68rem', whiteSpace: 'nowrap' }} title={`Same Product, Mobile & Company also with: ${sameLeads.map(d => `${d.assignedToName} (${d.STATUS})`).join(', ')}`}>
+                                            <i className="fa-solid fa-clone me-1"></i>DOUBLE LEAD
                                           </span>
                                         )}
                                         {hasTodayAction && (<span className="badge bg-warning text-dark ms-2 badge-today-action"><i className="fa-solid fa-bolt me-1"></i>ACTION TODAY</span>)}
@@ -459,6 +495,8 @@ export const SalesMasterGrid = () => {
                                       {lead.STATUS === 'Won' || lead.STATUS === 'Lost' ? (
                                         <div className="btn-group" role="group">
                                           <button className="btn btn-sm btn-outline-info" onClick={() => handleDetailsPopUpClick(lead)} title="View"><i className="fa-solid fa-eye"></i></button>
+                                          {/* ✅ NEW: Reopen — only Lost + only own lead */}
+                                          {canReopenLead(lead) && (<button className="btn btn-sm btn-outline-warning" onClick={() => setReopenTarget(lead)} title="Reopen Lead"><i className="fa-solid fa-rotate-left"></i></button>)}
                                           <button className="btn btn-sm btn-outline-primary" onClick={() => handleMeeting(lead)} title="Schedule Meeting"><i className="fa-solid fa-video"></i></button>
                                           {isSurveyEngineer && lead.assignedSurveyEngineer?._id === user?._id && (
                                             <button className="btn btn-sm btn-outline-success" onClick={() => handleSurveyWork(lead)} title="Submit Survey Report">
@@ -518,6 +556,58 @@ export const SalesMasterGrid = () => {
       {showLeadPopUp && selectedLead && (<ViewSalesLeadPopUp closePopUp={() => { setShowLeadPopUp(false); setSelectedLead(null); }} selectedLead={selectedLead} />)}
       {meetingDrawer && selectedLead && <MeetingDrawer lead={selectedLead} onClose={handleMeetingClose} />}
       <ChatbotDrawer page="sales" />
+
+      {/* ✅ NEW: Double lead alert */}
+      {duplicateAlert && (
+        <div className="modal fade show" style={{ display: 'flex', alignItems: 'center', backgroundColor: '#00000090', zIndex: 1080 }}>
+          <div className="modal-dialog">
+            <div className="modal-content">
+              <div className="modal-header">
+                <h5 className="modal-title fw-bold"><i className="fa-solid fa-triangle-exclamation text-warning me-2"></i>Double Lead Alert</h5>
+                <button type="button" className="btn-close" aria-label="Close" onClick={() => setDuplicateAlert(null)}></button>
+              </div>
+              <div className="modal-body">
+                <p className="mb-2">A lead with the same <strong>Product, Mobile and Company Name</strong> already exists:</p>
+                <div style={{ maxHeight: '240px', overflowY: 'auto' }}>
+                  {duplicateAlert.duplicates.map(d => (
+                    <div key={d._id} className="bg-light border rounded p-2 mb-2" style={{ fontSize: '0.85rem' }}>
+                      <div className="d-flex justify-content-between"><strong>{d.SENDER_COMPANY}</strong><span className={handleBgColor(d.STATUS)}>{d.STATUS}</span></div>
+                      <div>{d.QUERY_PRODUCT_NAME} · {d.SENDER_MOBILE}</div>
+                      <div className="text-muted">Assigned to: {d.assignedTo?.name || 'Not assigned'} · Created: {formatDateOnly(d.createdAt)}</div>
+                    </div>
+                  ))}
+                </div>
+                <p className="mb-0 mt-2">Do you still want to add this lead?</p>
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-secondary" onClick={() => setDuplicateAlert(null)}>Cancel</button>
+                <button type="button" className="btn btn-warning" onClick={handleAddDuplicateAnyway}>Add Anyway</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ✅ NEW: Reopen Lost lead confirm */}
+      {reopenTarget && (
+        <div className="modal fade show" style={{ display: 'flex', alignItems: 'center', backgroundColor: '#00000090', zIndex: 1080 }}>
+          <div className="modal-dialog">
+            <div className="modal-content">
+              <div className="modal-header">
+                <h5 className="modal-title fw-bold"><i className="fa-solid fa-rotate-left me-2"></i>Reopen Lead</h5>
+                <button type="button" className="btn-close" aria-label="Close" onClick={() => setReopenTarget(null)}></button>
+              </div>
+              <div className="modal-body">
+                Reopen the Lost lead of <strong>{reopenTarget.SENDER_COMPANY || reopenTarget.SENDER_NAME || 'this customer'}</strong>? Its status will change to <strong>Ongoing</strong> and you can update it again.
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-secondary" onClick={() => setReopenTarget(null)}>Cancel</button>
+                <button type="button" className="btn btn-warning" onClick={handleReopenConfirm} disabled={reopening}>{reopening ? 'Reopening...' : 'Reopen'}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Survey Engineer Work Popup */}
       {surveyWorkPopup && selectedSurveyLead && (
