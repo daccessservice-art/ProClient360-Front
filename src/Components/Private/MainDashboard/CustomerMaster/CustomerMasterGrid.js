@@ -94,6 +94,9 @@ export const CustomerMasterGrid = () => {
 
   const [refetchTrigger, setRefetchTrigger] = useState(0);
 
+  // ── ✅ NEW: customer row whose full product list is open ──
+  const [openProductsId, setOpenProductsId] = useState(null);
+
   const itemsPerPage = 40;
 
   const industryOptions = [
@@ -413,6 +416,34 @@ export const CustomerMasterGrid = () => {
     return <span className="badge bg-primary"><i className="fa-solid fa-building me-1"></i>Main</span>;
   };
 
+  // ── ✅ NEW: products purchased (comes from Project Master, display only) ──
+  const renderPurchasedProducts = (customer) => {
+    const products = customer.purchasedProducts || [];
+    if (products.length === 0) return <span className="text-muted">-</span>;
+
+    const isOpen = openProductsId === customer._id;
+    const visible = isOpen ? products : products.slice(0, 2);
+    return (
+      <>
+        {visible.map((name) => (
+          <div key={name} style={{ fontSize: "12px" }}>
+            <i className="fa-solid fa-box me-1 text-primary" style={{ fontSize: "10px" }}></i>{name}
+          </div>
+        ))}
+        {products.length > 2 && (
+          <button
+            type="button"
+            className="btn btn-link btn-sm p-0"
+            style={{ fontSize: "11px" }}
+            onClick={() => setOpenProductsId(isOpen ? null : customer._id)}
+          >
+            {isOpen ? "Show less" : `+${products.length - 2} more`}
+          </button>
+        )}
+      </>
+    );
+  };
+
   const isFilterActive = createdByFilter || ownedByFilter || search || priorityFilter || industryTypeFilter || customerTypeFilter;
   const allCurrentPageSelected = customers.length > 0 && selectedIds.length === customers.length;
   const someSelected = selectedIds.length > 0 && selectedIds.length < customers.length;
@@ -655,6 +686,8 @@ export const CustomerMasterGrid = () => {
                             {bulkDeleteMode && (<th className="text-center align-middle" style={{ width: "42px" }}><input type="checkbox" className="form-check-input" checked={allCurrentPageSelected} ref={(el) => { if (el) el.indeterminate = someSelected; }} onChange={handleSelectAll} style={{ width: "16px", height: "16px", cursor: "pointer" }} title="Select / Deselect all on this page" /></th>)}
                             <th className="text-center align-middle">Sr. No</th>
                             <th className="align_left_td td_width align-middle">Customer Name</th>
+                            {/* ✅ NEW */}
+                            <th className="align_left_td td_width align-middle">Products Purchased</th>
                             <th className="text-center align-middle">Type</th>
                             <th className="text-center align-middle">GST No</th>
                             <th className="text-center align-middle">Industry</th>
@@ -678,6 +711,8 @@ export const CustomerMasterGrid = () => {
                                   )}
                                   <td style={{ verticalAlign: "middle", textAlign: "center" }}>{index + 1 + (currentPage - 1) * itemsPerPage}</td>
                                   <td className="align_left_td td_width wrap-text-of-col" style={{ verticalAlign: "middle" }}>{customer.custName}</td>
+                                  {/* ✅ NEW: products from Project Master */}
+                                  <td className="align_left_td td_width wrap-text-of-col" style={{ verticalAlign: "middle" }}>{renderPurchasedProducts(customer)}</td>
                                   <td style={{ verticalAlign: "middle", textAlign: "center" }}>{getCustomerTypeBadge(customer.customerType)}</td>
                                   <td style={{ verticalAlign: "middle", textAlign: "center" }}>{customer.GSTNo}</td>
                                   <td style={{ verticalAlign: "middle", textAlign: "center" }}><span className="badge bg-secondary">{getIndustryDisplay(customer)}</span></td>

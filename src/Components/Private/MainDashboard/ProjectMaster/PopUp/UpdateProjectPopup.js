@@ -67,8 +67,15 @@ const UpdateProjectPopup = ({ handleUpdate, selectedProject }) => {
     const [retention, setRetention] = useState(0);
 
     const [custOptions, setCustOptions] = useState([]);
+
+    // ✅ NEW: Adhoc project → customer name typed manually (optional)
+    const [isAdhoc, setIsAdhoc] = useState(Boolean(selectedProject?.isAdhoc));
+    const [adhocCustomerName, setAdhocCustomerName] = useState(
+        selectedProject?.adhocCustomerName || ""
+    );
+
     const [selectedCustomer, setSelectedCustomer] = useState(
-        selectedProject?.custId
+        selectedProject?.custId && !selectedProject?.isAdhoc // ✅ CHANGED
             ? {
                   value: selectedProject.custId._id,
                   label: selectedProject.custId.custName,
@@ -324,7 +331,9 @@ const UpdateProjectPopup = ({ handleUpdate, selectedProject }) => {
         const updatedProject = {
             ...projects,
             category: finalCategory, // ─── USE FINAL CATEGORY
-            custId: selectedCustomer?.value,
+            custId: isAdhoc ? null : selectedCustomer?.value, // ✅ CHANGED
+            isAdhoc, // ✅ NEW
+            adhocCustomerName: isAdhoc ? adhocCustomerName.trim() : "", // ✅ NEW
             retention: retention,
             Address: { ...address },
             warrantyMonths: projects.warrantyMonths
@@ -345,7 +354,7 @@ const UpdateProjectPopup = ({ handleUpdate, selectedProject }) => {
         } else {
             if (
                 !updatedProject.name ||
-                !selectedCustomer ||
+                (!isAdhoc && !selectedCustomer) || // ✅ CHANGED
                 !updatedProject.purchaseOrderDate ||
                 !updatedProject.purchaseOrderNo ||
                 !updatedProject.purchaseOrderValue ||
@@ -558,20 +567,57 @@ const UpdateProjectPopup = ({ handleUpdate, selectedProject }) => {
                             <div className="row modal_body_height">
                                 {/* Customer Name */}
                                 <div className="col-12">
+                                    {/* ✅ NEW: Adhoc Project checkbox */}
+                                    <div className="form-check mb-2">
+                                        <input
+                                            type="checkbox"
+                                            className="form-check-input"
+                                            id="isAdhocUpdate"
+                                            checked={isAdhoc}
+                                            onChange={(e) =>
+                                                setIsAdhoc(e.target.checked)
+                                            }
+                                            disabled={isProjectCoordinator}
+                                        />
+                                        <label
+                                            htmlFor="isAdhocUpdate"
+                                            className="form-check-label"
+                                        >
+                                            Adhoc Project
+                                        </label>
+                                    </div>
+
                                     <div className="mb-3">
                                         <label className="form-label label_text">
-                                            Customer Name <RequiredStar />
+                                            Customer Name{" "}
+                                            {!isAdhoc && <RequiredStar />}
                                         </label>
                                         {isProjectCoordinator ? (
                                             <input
                                                 type="text"
                                                 className="form-control rounded-0"
                                                 value={
-                                                    selectedCustomer?.label ||
-                                                    ""
+                                                    isAdhoc
+                                                        ? adhocCustomerName
+                                                        : selectedCustomer?.label ||
+                                                          ""
                                                 }
                                                 readOnly
                                                 style={lockedStyle}
+                                            />
+                                        ) : isAdhoc ? (
+                                            // ✅ NEW: manual customer name
+                                            <input
+                                                type="text"
+                                                className="form-control rounded-0"
+                                                maxLength={200}
+                                                placeholder="Type customer name (optional)..."
+                                                value={adhocCustomerName}
+                                                onChange={(e) =>
+                                                    setAdhocCustomerName(
+                                                        e.target.value
+                                                    )
+                                                }
                                             />
                                         ) : (
                                             <Select
