@@ -53,6 +53,15 @@ const CAMPAIGN_SOURCE = 'Campaign';
 const isCampaignLead = (lead) =>
   lead.isCampaignLead === true || ['campaign', 'whatsapp campaign'].includes((lead.SOURCE || '').trim().toLowerCase());
 
+// ✅ NEW: "Campaign" and "Dealer" sources are filtered in the page (not by the API)
+const DEALER_SOURCE = 'Dealer';
+const isPageSource = (source) => source === CAMPAIGN_SOURCE || source === DEALER_SOURCE;
+const matchesPageSource = (lead, source) => {
+  if (source === CAMPAIGN_SOURCE) return isCampaignLead(lead);
+  if (source === DEALER_SOURCE)   return (lead.SOURCE || '').trim().toLowerCase() === 'dealer';
+  return true;
+};
+
 // ── Amount Total Summary Popup ────────────────────────────────────────────────
 const AmountTotalPopup = ({ funnelLeads, filters }) => {
   const hasFilter = filters.status || filters.source || filters.callLeads || filters.product;
@@ -163,8 +172,8 @@ export const SalesManagerMasterGrid = () => {
     status: null, date: null, callLeads: null, source: null, searchTerm: "", followUp: null,
     product: null, // ✅ NEW
   });
-  // ✅ NEW: "Campaign" is filtered here in the page, so it is not sent to the API as a source
-  const apiSource = filters.source === CAMPAIGN_SOURCE ? null : filters.source;
+  // ✅ NEW: "Campaign" / "Dealer" are filtered here in the page, so not sent to the API as a source
+  const apiSource = isPageSource(filters.source) ? null : filters.source;
 
   const [debouncedSearch, setDebouncedSearch] = useState("");
   useEffect(() => {
@@ -347,16 +356,16 @@ export const SalesManagerMasterGrid = () => {
 
   // ── NEW: Follow-up filter (client-side on full filtered list) ──
   const isFollowUpMode     = !!filters.followUp;
-  // ✅ NEW: product + campaign filter works on the full lead list, same way as follow-up
+  // ✅ NEW: product + campaign / dealer filter works on the full lead list, same way as follow-up
   const matchesPageFilters = (l) =>
     (!filters.product || getLeadProducts(l).includes(filters.product)) &&
-    (filters.source !== CAMPAIGN_SOURCE || isCampaignLead(l));
-  const isPageFilterMode   = isFollowUpMode || !!filters.product || filters.source === CAMPAIGN_SOURCE;
+    matchesPageSource(l, filters.source);
+  const isPageFilterMode   = isFollowUpMode || !!filters.product || isPageSource(filters.source);
   const pageFilteredLeads  = funnelLeads.filter(matchesPageFilters);
   const productCounts      = useMemo(() => {
     const counts = {};
     funnelLeads
-      .filter(l => filters.source !== CAMPAIGN_SOURCE || isCampaignLead(l))
+      .filter(l => matchesPageSource(l, filters.source))
       .forEach(l => getLeadProducts(l).forEach(p => { counts[p] = (counts[p] || 0) + 1; }));
     return counts;
   }, [funnelLeads, filters.source]);
@@ -717,18 +726,6 @@ export const SalesManagerMasterGrid = () => {
                       ))}
                     </select>
                   </div>
-                  {/* ✅ NEW: Product filter */}
-                  <div className="col-12 col-lg-5">
-                    <label className="form-label fw-semibold mb-1">
-                      <i className="fa-solid fa-box me-2 text-primary"></i>Select Product
-                    </label>
-                    <select className="form-select" value={filters.product || ""} onChange={e => handleChange("product", e.target.value)}>
-                      <option value="">— All Products —</option>
-                      {[...PRODUCT_LIST, "Other"].map(p => (
-                        <option key={p} value={p}>{p} ({productCounts[p] || 0})</option>
-                      ))}
-                    </select>
-                  </div>
                 </div>
 
                 {selectedEmployee && data && (
@@ -759,7 +756,7 @@ export const SalesManagerMasterGrid = () => {
                     )}
 
                     <div className="row align-items-center p-3 m-1 bg-light rounded mb-2">
-                      <div className="col-12 col-lg-5">
+                      <div className="col-12 col-lg-4">
                         <div className="input-group">
                           <input type="text" className="form-control"
                             placeholder="Search company, mobile, contact, assigned to..."
@@ -778,11 +775,21 @@ export const SalesManagerMasterGrid = () => {
                           </small>
                         )}
                       </div>
-                      <div className="col-12 col-lg-7 ms-auto text-end">
+                      <div className="col-12 col-lg-8 ms-auto text-end">
                         <div className="row g-2">
                           <div className="col">
                             <input type="date" className="form-control"
                               onChange={e => handleChange("date", e.target.value)} value={filters.date || ""}/>
+                          </div>
+                          {/* ✅ NEW: Product filter */}
+                          <div className="col">
+                            <select className="form-select"
+                              onChange={e => handleChange("product", e.target.value)} value={filters.product || ""}>
+                              <option value="">Products...</option>
+                              {[...PRODUCT_LIST, "Other"].map(p => (
+                                <option key={p} value={p}>{p} ({productCounts[p] || 0})</option>
+                              ))}
+                            </select>
                           </div>
                           {/* ── NEW: Follow-Up filter (Today's Follow-Ups / Overdue) ── */}
                           <div className="col">
@@ -825,6 +832,7 @@ export const SalesManagerMasterGrid = () => {
                               <option value="Walk-In">Walk-In</option>
                               <option value="Direct">Direct</option>
                               <option value={CAMPAIGN_SOURCE}>Campaign</option>
+                              <option value={DEALER_SOURCE}>Dealer</option>
                               <option value="Other">Other</option>
                             </select>
                           </div>

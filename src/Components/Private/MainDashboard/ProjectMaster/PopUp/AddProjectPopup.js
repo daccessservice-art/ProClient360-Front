@@ -82,10 +82,6 @@ const AddProjectPopup = ({ handleAdd }) => {
     const [custLoading, setCustLoading] = useState(false);
     const [custSearch, setCustSearch] = useState("");
 
-    // ✅ NEW: Adhoc project → customer name typed manually (optional)
-    const [isAdhoc, setIsAdhoc] = useState(false);
-    const [adhocCustomerName, setAdhocCustomerName] = useState("");
-
     const [Address, setAddress] = useState({
         pincode: "",
         state: "",
@@ -240,15 +236,6 @@ const AddProjectPopup = ({ handleAdd }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [custSearch]);
 
-    // ✅ NEW: Adhoc on/off
-    const handleAdhocToggle = (e) => {
-        const checked = e.target.checked;
-        setIsAdhoc(checked);
-        setAdhocCustomerName("");
-        // remove the selected customer and the address that came with it
-        if (checked && selectedCustomer) handleCustomerSelect(null);
-    };
-
     // ─── Category Change Handler ────────────────────────────────────
     const handleCategoryChange = (e) => {
         const value = e.target.value;
@@ -274,8 +261,7 @@ const AddProjectPopup = ({ handleAdd }) => {
     const handleProjectAdd = async (event) => {
         event.preventDefault();
 
-        // ✅ CHANGED: customer is compulsory only for normal projects
-        if (!isAdhoc && !selectedCustomer) {
+        if (!selectedCustomer) {
             return toast.error("Please select a customer");
         }
 
@@ -369,9 +355,7 @@ const AddProjectPopup = ({ handleAdd }) => {
         }
 
         const projectData = {
-            custId: isAdhoc ? null : selectedCustomer.value, // ✅ CHANGED
-            isAdhoc, // ✅ NEW
-            adhocCustomerName: isAdhoc ? adhocCustomerName.trim() : "", // ✅ NEW
+            custId: selectedCustomer.value,
             name: name.trim(),
             purchaseOrderDate,
             purchaseOrderNo: purchaseOrderNo.trim(),
@@ -538,53 +522,14 @@ const AddProjectPopup = ({ handleAdd }) => {
                         <div className="modal-body">
                             <div className="row modal_body_height">
                                 <div className="col-12">
-                                    {/* ✅ NEW: Adhoc Project checkbox */}
-                                    <div className="form-check mb-2">
-                                        <input
-                                            type="checkbox"
-                                            className="form-check-input"
-                                            id="isAdhoc"
-                                            checked={isAdhoc}
-                                            onChange={handleAdhocToggle}
-                                            disabled={isLoadingCustomerAddress}
-                                        />
-                                        <label
-                                            htmlFor="isAdhoc"
-                                            className="form-check-label"
-                                        >
-                                            Adhoc Project
-                                        </label>
-                                    </div>
-
                                     <div className="mb-3">
                                         <label
-                                            htmlFor={
-                                                isAdhoc
-                                                    ? "adhocCustomerName"
-                                                    : "customerSearch"
-                                            }
+                                            htmlFor="customerSearch"
                                             className="form-label label_text"
                                         >
-                                            Customer Name{" "}
-                                            {!isAdhoc && <RequiredStar />}
+                                            Customer Name <RequiredStar />
                                         </label>
-                                        {isAdhoc ? (
-                                            <input
-                                                type="text"
-                                                className="form-control rounded-0"
-                                                id="adhocCustomerName"
-                                                maxLength={200}
-                                                placeholder="Type customer name (optional)..."
-                                                value={adhocCustomerName}
-                                                onChange={(e) =>
-                                                    setAdhocCustomerName(
-                                                        e.target.value
-                                                    )
-                                                }
-                                            />
-                                        ) : (
                                         <Select
-                                            inputId="customerSearch"
                                             options={custOptions}
                                             value={selectedCustomer}
                                             onChange={handleCustomerSelect}
@@ -607,7 +552,6 @@ const AddProjectPopup = ({ handleAdd }) => {
                                             closeMenuOnSelect={true}
                                             isClearable={true}
                                         />
-                                        )}
                                         {isLoadingCustomerAddress && (
                                             <small className="text-info">
                                                 Loading customer address...
