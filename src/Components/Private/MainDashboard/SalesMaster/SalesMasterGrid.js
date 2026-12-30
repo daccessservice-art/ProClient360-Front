@@ -287,7 +287,17 @@ export const SalesMasterGrid = () => {
   const handleDeleteConfirm = async () => { if (!selectedLeadId) return; try { toast.loading("Deleting lead..."); const res = await deleteLead(selectedLeadId); toast.dismiss(); if (res?.success) { toast.success("Lead deleted!"); setDeletePopUpShow(false); setSelectedLeadId(null); setAllLeads([]); refetch(); fetchAllLeadsForFunnel(); } else { toast.error(res?.error || "Failed"); } } catch { toast.error("Failed to delete"); } };
   const handleAssignSubmit = async (id, assignData) => { try { toast.loading("Reassigning..."); const res = await reassignLead(id, assignData); toast.dismiss(); if (res?.success) { toast.success(res?.message || "Reassigned!"); setAssignPopUpShow(false); setSelectedLead(null); refetch(); fetchAllLeadsForFunnel(); } else { toast.error(res?.error || "Failed"); } } catch { toast.error("Failed to reassign"); } };
   const handleUpdateSubmit = async (id, enquiryData) => { try { if (enquiryData) { const res = await submitEnquiry(id, enquiryData); if (res?.success) toast.success(res?.message); else toast.error(res?.error); refetch(); fetchAllLeadsForFunnel(); } } catch { toast.error("Failed"); } };
-  const handleDetailsPopUpClick = (lead) => { setSelectedLead(lead); setShowLeadPopUp(true); };
+  // ✅ UPDATED: loads "Attempted By" user names for Call History, then opens the popup
+  const handleDetailsPopUpClick = async (lead) => {
+    let fullLead = lead;
+    if (lead.callHistory?.length > 0) {
+      try {
+        const response = await axios.get(`${LEADS_URL}/call-history/${lead._id}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+        if (response.data?.success) fullLead = { ...lead, callHistory: response.data.callHistory };
+      } catch (err) { console.error('Call history names failed:', err); } // popup still opens
+    }
+    setSelectedLead(fullLead); setShowLeadPopUp(true);
+  };
   const handleMeeting = (lead) => { const freshLead = allLeads.find(l => l._id === lead._id) || funnelLeads.find(l => l._id === lead._id) || lead; setSelectedLead(freshLead); setMeetingDrawer(true); };
   const handleMeetingClose = () => { setMeetingDrawer(false); setSelectedLead(null); refetch(); fetchAllLeadsForFunnel(); };
   const handleChange = (filterType, value) => setFilters(prev => ({ ...prev, [filterType]: value || null }));

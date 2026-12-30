@@ -19,6 +19,7 @@ import TransferOwnershipPopUp from "../SalesMaster/PopUp/TransferOwnershipPopUp"
 
 const ALL_LEADS_URL = `${process.env.REACT_APP_API_URL}/api/leads/all-leads`;
 const EMP_LEADS_URL = `${process.env.REACT_APP_API_URL}/api/leads/employee-leads`;
+const LEADS_URL     = `${process.env.REACT_APP_API_URL}/api/leads`; // ✅ NEW
 
 // ══════════════════════════════════════════════════════════════
 // ✅ NEW: Product filter + "Campaign" source
@@ -293,7 +294,17 @@ export const SalesManagerMasterGrid = () => {
       setPagination(prev => ({ ...prev, currentPage: page }));
   };
 
-  const handleDetailsPopUpClick = (lead) => { setSelectedLead(lead); setShowLeadPopUp(true); };
+  // ✅ UPDATED: loads "Attempted By" user names for Call History, then opens the popup
+  const handleDetailsPopUpClick = async (lead) => {
+    let fullLead = lead;
+    if (lead.callHistory?.length > 0) {
+      try {
+        const response = await axios.get(`${LEADS_URL}/call-history/${lead._id}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+        if (response.data?.success) fullLead = { ...lead, callHistory: response.data.callHistory };
+      } catch (err) { console.error('Call history names failed:', err); } // popup still opens
+    }
+    setSelectedLead(fullLead); setShowLeadPopUp(true);
+  };
   const handleChange = (filterType, value) => setFilters(prev => ({ ...prev, [filterType]: value || null }));
   const handleSearchChange = (e) => setFilters(prev => ({ ...prev, searchTerm: e.target.value }));
 
