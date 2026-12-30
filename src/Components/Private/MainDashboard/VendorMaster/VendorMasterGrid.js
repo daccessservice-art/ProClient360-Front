@@ -165,7 +165,7 @@ export const VendorMasterGrid = () => {
   const [typeCounts, setTypeCounts] = useState({});
   const [totalAllVendors, setTotalAllVendors] = useState(0);
 
-  // ✅ NEW: selected card type filter
+  // ✅ selected card type filter
   const [selectedType, setSelectedType] = useState("");
 
   const [showOnlyLinkRegistered, setShowOnlyLinkRegistered] = useState(false);
@@ -257,7 +257,7 @@ export const VendorMasterGrid = () => {
     setCurrentPage(1);
   };
 
-  // ✅ NEW: card click handler
+  // ✅ card click handler
   const handleSelectType = (type) => {
     setSelectedType(type);
     setCurrentPage(1);
@@ -265,6 +265,8 @@ export const VendorMasterGrid = () => {
 
   // Fetch paginated vendor list (search + type + link all filtered on server)
   useEffect(() => {
+    let ignore = false; // true when a newer card / page / search request has started
+
     const fetchData = async () => {
       try {
         setLoading(true);
@@ -276,6 +278,8 @@ export const VendorMasterGrid = () => {
           showOnlyLinkRegistered
         );
 
+        if (ignore) return; // old response, don't overwrite the newer list
+
         if (data?.success) {
           const list = data.vendors || [];
           setVendors(list);
@@ -286,7 +290,7 @@ export const VendorMasterGrid = () => {
             .map(vendor => vendor.brandsWorkWith))];
           setBrands(uniqueBrands);
         } else {
-          // ✅ FIXED: clear old rows when request fails / nothing found
+          // ✅ clear old rows when request fails / nothing found
           setVendors([]);
           setPagination({
             currentPage: 1,
@@ -301,11 +305,12 @@ export const VendorMasterGrid = () => {
       } catch (error) {
         console.error("Error fetching vendors:", error);
       } finally {
-        setLoading(false);
+        if (!ignore) setLoading(false);
       }
     };
 
     fetchData();
+    return () => { ignore = true; };
   }, [currentPage, deletePopUpShow, updatePopUpShow, search, showOnlyLinkRegistered, AddPopUpShow, selectedType]);
 
   // type-wise counts across ALL vendors
@@ -316,6 +321,8 @@ export const VendorMasterGrid = () => {
         if (data?.success) {
           setTypeCounts(data.countByType || {});
           setTotalAllVendors(data.totalVendors || 0);
+        } else {
+          toast.error(data?.error || "Could not load vendor type counts");
         }
       } catch (error) {
         console.error("Error fetching vendor type counts:", error);
@@ -334,7 +341,7 @@ export const VendorMasterGrid = () => {
     startPage = Math.max(1, endPage - maxPageButtons + 1);
   }
 
-  // ✅ FIXED: reset to page 1 on every new search
+  // ✅ reset to page 1 on every new search
   const handleOnSearchSubmit = (event) => {
     event.preventDefault();
     setSearch(searchText.trim());
@@ -560,7 +567,7 @@ export const VendorMasterGrid = () => {
                                       : vendor.materialCategory}
                                   </span>
                                 </td>
-                                {/* ✅ NEW: Products / Services column with search highlight */}
+                                {/* ✅ Products / Services column with search highlight */}
                                 <td className="align_left_td td_width" title={vendor.vendorProducts || ""}>
                                   {vendor.vendorProducts ? (
                                     <div

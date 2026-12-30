@@ -53,14 +53,33 @@ const CAMPAIGN_SOURCE = 'Campaign';
 const isCampaignLead = (lead) =>
   lead.isCampaignLead === true || ['campaign', 'whatsapp campaign'].includes((lead.SOURCE || '').trim().toLowerCase());
 
-// ✅ NEW: "Campaign" and "Dealer" sources are filtered in the page (not by the API)
-const DEALER_SOURCE = 'Dealer';
-const isPageSource = (source) => source === CAMPAIGN_SOURCE || source === DEALER_SOURCE;
+// ✅ NEW: these sources are filtered in the page (not by the API)
+const PAGE_SOURCES = [CAMPAIGN_SOURCE, 'Dealer', 'Email Campaign', 'Client Meet'];
+const isPageSource = (source) => PAGE_SOURCES.includes(source);
 const matchesPageSource = (lead, source) => {
   if (source === CAMPAIGN_SOURCE) return isCampaignLead(lead);
-  if (source === DEALER_SOURCE)   return (lead.SOURCE || '').trim().toLowerCase() === 'dealer';
+  if (isPageSource(source))       return (lead.SOURCE || '').trim().toLowerCase() === source.toLowerCase();
   return true;
 };
+
+// ✅ NEW: safe search — ignores extra spaces / tabs from copy-paste, capital letters and
+//    symbols like . , ( ) & -   Mobile: "+91-98765 43210" also finds "9876543210"
+const buildSearchRegex = (search) => {
+  const words = String(search || '').split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+  if (words.length === 0) return null;
+  const text   = new RegExp(words.join('\\W*'), 'i');
+  const digits = String(search).replace(/\D/g, '');
+  const isPhone = digits.length >= 4 && /^[\d\s+().-]+$/.test(String(search).trim());
+  const mobile = isPhone ? new RegExp(digits.slice(-10).split('').join('\\D*')) : text;
+  return { text, mobile };
+};
+
+const matchesSearch = (lead, regex) =>
+  !regex ||
+  regex.text.test(lead.SENDER_COMPANY || '') ||
+  regex.text.test(lead.SENDER_NAME || '') ||
+  regex.text.test(lead.assignedTo?.name || '') ||
+  regex.mobile.test(lead.SENDER_MOBILE || '');
 
 // ── Amount Total Summary Popup ────────────────────────────────────────────────
 const AmountTotalPopup = ({ funnelLeads, filters }) => {
@@ -172,12 +191,12 @@ export const SalesManagerMasterGrid = () => {
     status: null, date: null, callLeads: null, source: null, searchTerm: "", followUp: null,
     product: null, // ✅ NEW
   });
-  // ✅ NEW: "Campaign" / "Dealer" are filtered here in the page, so not sent to the API as a source
+  // ✅ NEW: PAGE_SOURCES are filtered here in the page, so not sent to the API as a source
   const apiSource = isPageSource(filters.source) ? null : filters.source;
 
   const [debouncedSearch, setDebouncedSearch] = useState("");
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(filters.searchTerm), 500);
+    const t = setTimeout(() => setDebouncedSearch((filters.searchTerm || "").trim()), 500);
     return () => clearTimeout(t);
   }, [filters.searchTerm]);
 
@@ -195,7 +214,7 @@ export const SalesManagerMasterGrid = () => {
 
   const { data, loading, error, refetch } = useSalesManagerTeam(
     selectedEmployee?._id, pagination.currentPage, itemsPerPage,
-    { ...filters, source: apiSource, searchTerm: debouncedSearch }
+    { ...filters, source: apiSource, searchTerm: "" } // ✅ search is done in the page (matchesSearch)
   );
 
   const fetchFunnelLeads = useCallback(async () => {
@@ -209,7 +228,6 @@ export const SalesManagerMasterGrid = () => {
         ...(filters.date      && { date:      filters.date      }),
         ...(filters.status    && { status:    filters.status    }),
         ...(filters.callLeads && { callLeads: filters.callLeads }),
-        ...(debouncedSearch   && { search:    debouncedSearch   }),
       };
       const response = await axios.get(url, {
         params, headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
@@ -220,7 +238,7 @@ export const SalesManagerMasterGrid = () => {
       console.error("Funnel leads fetch error:", err);
       setFunnelLeads([]);
     } finally { setFunnelLoading(false); }
-  }, [selectedEmployee?._id, apiSource, filters.date, filters.status, filters.callLeads, debouncedSearch]);
+  }, [selectedEmployee?._id, apiSource, filters.date, filters.status, filters.callLeads]);
 
   useEffect(() => { fetchFunnelLeads(); }, [fetchFunnelLeads]);
   useEffect(() => { if (viewMode === "funnel") fetchFunnelLeads(); }, [viewMode]);
@@ -356,19 +374,21 @@ export const SalesManagerMasterGrid = () => {
 
   // ── NEW: Follow-up filter (client-side on full filtered list) ──
   const isFollowUpMode     = !!filters.followUp;
-  // ✅ NEW: product + campaign / dealer filter works on the full lead list, same way as follow-up
+  // ✅ NEW: product + source + search filter works on the full lead list, same way as follow-up
+  const searchRegex = buildSearchRegex(debouncedSearch);
   const matchesPageFilters = (l) =>
+    matchesSearch(l, searchRegex) &&
     (!filters.product || getLeadProducts(l).includes(filters.product)) &&
     matchesPageSource(l, filters.source);
-  const isPageFilterMode   = isFollowUpMode || !!filters.product || isPageSource(filters.source);
+  const isPageFilterMode   = isFollowUpMode || !!filters.product || isPageSource(filters.source) || !!searchRegex;
   const pageFilteredLeads  = funnelLeads.filter(matchesPageFilters);
   const productCounts      = useMemo(() => {
     const counts = {};
     funnelLeads
-      .filter(l => matchesPageSource(l, filters.source))
+      .filter(l => matchesPageSource(l, filters.source) && matchesSearch(l, searchRegex))
       .forEach(l => getLeadProducts(l).forEach(p => { counts[p] = (counts[p] || 0) + 1; }));
     return counts;
-  }, [funnelLeads, filters.source]);
+  }, [funnelLeads, filters.source, debouncedSearch]);
   const todayFollowUpLeads = pageFilteredLeads.filter(l => getFollowUpStatus(l.nextFollowUpDate, l.STATUS) === "today");
   const overdueLeads       = pageFilteredLeads.filter(l => getFollowUpStatus(l.nextFollowUpDate, l.STATUS) === "overdue");
   const followUpLeads      = filters.followUp === "today" ? todayFollowUpLeads
@@ -396,7 +416,6 @@ export const SalesManagerMasterGrid = () => {
         ...(filters.date      && { date:      filters.date      }),
         ...(filters.status    && { status:    filters.status    }),
         ...(filters.callLeads && { callLeads: filters.callLeads }),
-        ...(debouncedSearch   && { search:    debouncedSearch   }),
       };
       const response = await axios.get(url, {
         params, headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
@@ -832,7 +851,8 @@ export const SalesManagerMasterGrid = () => {
                               <option value="Walk-In">Walk-In</option>
                               <option value="Direct">Direct</option>
                               <option value={CAMPAIGN_SOURCE}>Campaign</option>
-                              <option value={DEALER_SOURCE}>Dealer</option>
+                              <option value="Dealer">Dealer</option>
+                              <option value="Client Meet">Client Meet</option>
                               <option value="Other">Other</option>
                             </select>
                           </div>
