@@ -781,6 +781,8 @@ export const ServiceMasterGrid = () => {
   const [showReviewModal,     setShowReviewModal]     = useState(false);
   // engineer live location popup (null = closed, [] = all engineers, [..] = one service engineers)
   const [locationEngineers,   setLocationEngineers]   = useState(null);
+  // ✅ NEW — service clicked with the location pin (null when opened from the top button)
+  const [locationService,     setLocationService]     = useState(null);
 
   const [filters, setFilters] = useState({
     priority: null, status: null, serviceType: null, allotTo: null,
@@ -956,7 +958,7 @@ export const ServiceMasterGrid = () => {
                     {canTrack && (
                       <button
                         className="btn btn-info btn-sm px-3 fw-bold text-white"
-                        onClick={() => setLocationEngineers([])}
+                        onClick={() => { setLocationService(null); setLocationEngineers([]); }}
                         title="Engineer Live Location"
                       >
                         <i className="fa-solid fa-location-dot me-2"></i>
@@ -1166,7 +1168,13 @@ export const ServiceMasterGrid = () => {
                                   {/* assigned engineer location */}
                                   {canTrack && service.allotTo?.length > 0 && (
                                     <span
-                                      onClick={() => setLocationEngineers(service.allotTo.map((e) => ({ _id: e._id, name: e.name })))}
+                                      onClick={() => {
+                                        setLocationService({
+                                          _id: service._id,
+                                          label: [service?.ticket?.client?.custName, service?.ticket?.product].filter(Boolean).join(" · "),
+                                        });
+                                        setLocationEngineers(service.allotTo.map((e) => ({ _id: e._id, name: e.name })));
+                                      }}
                                       title="Engineer Location"
                                     >
                                       <i className="fa-solid fa-location-dot cursor-pointer text-danger mx-1"></i>
@@ -1287,6 +1295,7 @@ export const ServiceMasterGrid = () => {
       {locationEngineers && (
         <EngineerLocationPopUp
           focusEngineers={locationEngineers}
+          focusService={locationService}
           closePopUp={() => setLocationEngineers(null)}
         />
       )}

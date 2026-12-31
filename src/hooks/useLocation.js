@@ -43,4 +43,17 @@ const getLocationHistory = async (employeeId, date) => {
   }
 };
 
-export { getLiveLocations, getTrackedEngineers, getLocationHistory };
+// ✅ NEW — location + address of submitted work forms
+// params: { serviceId }  → all submits of one service
+//     or: { date, employeeId? }  → submits of one day (all engineers, or one)
+const getWorkSubmissions = async (params) => {
+  try {
+    const response = await axios.get(`${url}/submissions`, { params, headers: authHeader() });
+    return response.data;
+  } catch (error) {
+    console.error(error);
+    return { success: false, error: error?.response?.data?.error || "Failed to load work submissions" };
+  }
+};
+
+export { getLiveLocations, getTrackedEngineers, getLocationHistory, getWorkSubmissions };

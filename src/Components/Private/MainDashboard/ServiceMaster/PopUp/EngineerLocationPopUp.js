@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 import Select from "react-select";
 import toast from "react-hot-toast";
 import { getLiveLocations, getTrackedEngineers, getLocationHistory } from "../../../../../hooks/useLocation";
+import WorkSubmitLocationTab from "./WorkSubmitLocationTab"; // ✅ NEW
 
 const REFRESH_SECONDS = 30;
 const DEFAULT_CENTER = [18.5204, 73.8567]; // Pune
@@ -94,8 +95,9 @@ const Tiles = () => (
  * props:
  *  - closePopUp: () => void
  *  - focusEngineers: optional [{ _id, name }] → e.g. engineers assigned to one service
+ *  - focusService: optional { _id, label } → service whose work submits are shown
  */
-const EngineerLocationPopUp = ({ closePopUp, focusEngineers = [] }) => {
+const EngineerLocationPopUp = ({ closePopUp, focusEngineers = [], focusService = null }) => {
   const focusIds = focusEngineers.map((e) => String(e._id));
   const focusKey = focusIds.join(",");
   const [tab, setTab] = useState("live");
@@ -215,6 +217,14 @@ const EngineerLocationPopUp = ({ closePopUp, focusEngineers = [] }) => {
               >
                 <i className="fa-solid fa-route me-1"></i> Route History
               </button>
+              {/* ✅ NEW */}
+              <button
+                type="button"
+                className={`btn btn-sm ${tab === "submit" ? "btn-primary" : "btn-outline-primary"}`}
+                onClick={() => setTab("submit")}
+              >
+                <i className="fa-solid fa-clipboard-check me-1"></i> Work Submit Location
+              </button>
               <button onClick={closePopUp} type="button" className="close px-3">
                 <span aria-hidden="true">&times;</span>
               </button>
@@ -324,6 +334,9 @@ const EngineerLocationPopUp = ({ closePopUp, focusEngineers = [] }) => {
                 </div>
               </div>
             )}
+
+            {/* ===== WORK SUBMIT LOCATION ===== ✅ NEW */}
+            {tab === "submit" && <WorkSubmitLocationTab focusService={focusService} />}
 
             {/* ===== HISTORY ===== */}
             {tab === "history" && (
