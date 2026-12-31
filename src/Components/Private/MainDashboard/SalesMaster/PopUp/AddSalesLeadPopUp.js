@@ -124,7 +124,7 @@ const AddSalesLeadPopup = ({ onAddLead, onClose }) => {
     'Home Automation', 'IP PA and Communication System', 'CRM', 'Security Systems',
     'KMS', 'VMS', 'PMS', 'Boom Barrier System', 'Tripod System', 'Flap Barrier System',
     'EPBX System', 'CMS', 'Lift Eliviter System', 'AV6', 'Walky Talky System',
-    'Device Management System', 'VisionIQ', 'CineMind', 'Extracto', 'Virtual Agent', 'LAN Cabling Activity', 'Other',
+    'Device Management System', 'VisionIQ', 'CineMind', 'Extracto', 'Virtual Agent', 'LAN Cabling Activity', 'SmartGate', 'WorkBridge', 'Other',
   ];
 
   const productOptions = productsList.map(p => ({ value: p, label: p }));
@@ -132,7 +132,7 @@ const AddSalesLeadPopup = ({ onAddLead, onClose }) => {
   const sources = [
     'Google', 'Tender', 'Exhibitions', 'JustDial', 'Facebook', 'LinkedIn',
     'Twitter', 'YouTube', 'WhatsApp', 'Referral', 'Email Campaign', 'Cold Call',
-    'Website', 'Walk-In', 'Direct', 'Other',
+    'Website', 'Walk-In', 'Direct', 'Dealer', 'Client Meet', 'Other',
   ];
 
   const callLeadOptions = ['Hot Leads', 'Warm Leads', 'Cold Leads', 'Invalid Leads'];
@@ -359,7 +359,7 @@ const AddSalesLeadPopup = ({ onAddLead, onClose }) => {
       setFormData(prev => ({ ...prev, [name]: value })); return;
     }
     if (name === 'subject') {
-      if (value && !isValidSubject(value)) { setFieldError('subject', 'Subject must contain at least one letter.'); }
+      if (value && !isValidSubject(value)) { setFieldError('subject', 'Enquiry Details must contain at least one letter.'); }
       else { clearFieldError('subject'); }
       setFormData(prev => ({ ...prev, [name]: value })); return;
     }
@@ -389,8 +389,7 @@ const AddSalesLeadPopup = ({ onAddLead, onClose }) => {
     const hasOther = selectedOptions?.some(opt => opt.value === 'Other') || false;
     if (hasOther) {
       setShowCustomProduct(true);
-      const otherProducts = selectedOptions?.filter(opt => opt.value !== 'Other') || [];
-      setFormData(prev => ({ ...prev, products: otherProducts }));
+      setFormData(prev => ({ ...prev, products: selectedOptions })); // ✅ keep "Other" selected, so the custom name is not lost
     } else {
       setShowCustomProduct(false); setCustomProduct(''); clearFieldError('customProduct');
       setFormData(prev => ({ ...prev, products: selectedOptions || [] }));
@@ -418,7 +417,7 @@ const AddSalesLeadPopup = ({ onAddLead, onClose }) => {
   };
 
   const getFinalProducts = () => {
-    const selectedProductNames = formData.products.map(p => p.value || p.label || p);
+    const selectedProductNames = formData.products.map(p => p.value || p.label || p).filter(p => p !== 'Other');
     if (showCustomProduct && customProduct.trim()) { selectedProductNames.push(customProduct.trim()); }
     return selectedProductNames.join(', ');
   };
@@ -429,8 +428,8 @@ const AddSalesLeadPopup = ({ onAddLead, onClose }) => {
     const finalProducts = getFinalProducts();
 
     if (customerType === 'new') {
-      if (!name || !company || !contact || !finalProducts || !address.pincode || !address.add || !sources) {
-        toast.error('Please fill in all required fields, including Pincode, full address, and source.');
+      if (!name || !company || !contact || !finalProducts || !sources) {
+        toast.error('Please fill in all required fields, including product and source.');
         return;
       }
     } else {
@@ -442,7 +441,7 @@ const AddSalesLeadPopup = ({ onAddLead, onClose }) => {
 
     if (name && !isValidName(name)) { toast.error('Contact Name must contain only letters and spaces.'); setFieldError('name', 'Contact Name must contain only letters and spaces.'); return; }
     if (email && !isValidEmail(email)) { toast.error('Please enter a valid email address.'); setFieldError('email', 'Please enter a valid email address.'); return; }
-    if (subject && !isValidSubject(subject)) { toast.error('Subject must contain at least one letter.'); setFieldError('subject', 'Subject must contain at least one letter.'); return; }
+    if (subject && !isValidSubject(subject)) { toast.error('Enquiry Details must contain at least one letter.'); setFieldError('subject', 'Enquiry Details must contain at least one letter.'); return; }
     if (message && !isValidMessage(message)) { toast.error('Message must contain at least one letter.'); setFieldError('message', 'Message must contain at least one letter.'); return; }
 
     if (customerType === 'new' && address.pincode) {
@@ -483,7 +482,7 @@ const AddSalesLeadPopup = ({ onAddLead, onClose }) => {
     const hasErrors = Object.values(fieldErrors).some(msg => msg !== '');
     if (hasErrors) { toast.error('Please fix the highlighted errors before submitting.'); return; }
 
-    const assignedTo = assignmentType === 'self' ? user._id : assignedEmployee;
+    const assignedTo = assignmentType === 'self' ? user._id : assignedEmployee?.value;
 
     const mappedData = {
       customerType,
@@ -708,11 +707,11 @@ const AddSalesLeadPopup = ({ onAddLead, onClose }) => {
 
                   {/* Subject */}
                   <div className="col-md-6">
-                    <label className="form-label">Subject <RequiredStar /></label>
+                    <label className="form-label">Enquiry Details <RequiredStar /></label>
                     <textarea className={`form-control ${fieldErrors.subject ? 'is-invalid' : ''}`} name="subject"
-                      placeholder="Enter a Subject...." maxLength={200} value={formData.subject} onChange={handleInputChange}
+                      placeholder="Enter Enquiry Details...." maxLength={200} value={formData.subject} onChange={handleInputChange}
                       onBlur={() => {
-                        if (formData.subject && !isValidSubject(formData.subject)) { setFieldError('subject', 'Subject must contain at least one letter.'); }
+                        if (formData.subject && !isValidSubject(formData.subject)) { setFieldError('subject', 'Enquiry Details must contain at least one letter.'); }
                         else { clearFieldError('subject'); }
                       }} required />
                     <FieldError msg={fieldErrors.subject} />
@@ -909,7 +908,7 @@ const AddSalesLeadPopup = ({ onAddLead, onClose }) => {
                   <div className="col-12">
                     <div className="row border rounded p-3 m-1" style={{ backgroundColor: '#FAF6F6' }}>
                       <div className="col-12 mb-2">
-                        <label className="form-label fw-bold">Address {customerType === 'new' && <RequiredStar />}</label>
+                        <label className="form-label fw-bold">Address (Optional)</label>
                         {isLoadingCustomerAddress && <small className="text-info ms-2">Loading customer address...</small>}
                       </div>
                       <div className="col-12 col-lg-6 mb-3">
@@ -918,7 +917,6 @@ const AddSalesLeadPopup = ({ onAddLead, onClose }) => {
                           name="pincode" placeholder="Pincode (6 digits only)" maxLength="6"
                           onChange={customerType === 'new' ? handleAddressChange : undefined}
                           value={formData.address.pincode}
-                          required={customerType === 'new'}
                           readOnly={customerType === 'existing'}
                           style={customerType === 'existing' ? { backgroundColor: '#f8f9fa' } : {}} />
                         {customerType === 'new' && pincodeStatus === 'loading' && <small className="text-info"><i className="fa-solid fa-spinner fa-spin me-1"></i>Verifying pincode...</small>}
@@ -929,29 +927,28 @@ const AddSalesLeadPopup = ({ onAddLead, onClose }) => {
                       <div className="col-12 col-lg-6 mb-3">
                         <input type="text" maxLength={50} className={`form-control ${fieldErrors.state ? 'is-invalid' : ''}`}
                           name="state" placeholder="State" onChange={customerType === 'new' ? handleAddressChange : undefined}
-                          value={formData.address.state} required={customerType === 'new'} readOnly={customerType === 'existing'}
+                          value={formData.address.state} readOnly={customerType === 'existing'}
                           style={customerType === 'existing' ? { backgroundColor: '#f8f9fa' } : {}} />
                         <FieldError msg={fieldErrors.state} />
                       </div>
                       <div className="col-12 col-lg-6 mb-3">
                         <input type="text" maxLength={50} className={`form-control ${fieldErrors.city ? 'is-invalid' : ''}`}
                           name="city" placeholder="City" onChange={customerType === 'new' ? handleAddressChange : undefined}
-                          value={formData.address.city} required={customerType === 'new'} readOnly={customerType === 'existing'}
+                          value={formData.address.city} readOnly={customerType === 'existing'}
                           style={customerType === 'existing' ? { backgroundColor: '#f8f9fa' } : {}} />
                         <FieldError msg={fieldErrors.city} />
                       </div>
                       <div className="col-12 col-lg-6 mb-3">
                         <input type="text" maxLength={50} className={`form-control ${fieldErrors.country ? 'is-invalid' : ''}`}
                           name="country" placeholder="Country" onChange={customerType === 'new' ? handleAddressChange : undefined}
-                          value={formData.address.country} required={customerType === 'new'} readOnly={customerType === 'existing'}
+                          value={formData.address.country} readOnly={customerType === 'existing'}
                           style={customerType === 'existing' ? { backgroundColor: '#f8f9fa' } : {}} />
                         <FieldError msg={fieldErrors.country} />
                       </div>
                       <div className="col-12">
                         <textarea className="form-control" name="add" maxLength={500} rows="2"
                           placeholder="House No., Building Name, Road Name, Area, Colony"
-                          onChange={customerType === 'new' ? handleAddressChange : undefined} value={formData.address.add}
-                          required={customerType === 'new'} readOnly={customerType === 'existing'}
+                          onChange={customerType === 'new' ? handleAddressChange : undefined} value={formData.address.add} readOnly={customerType === 'existing'}
                           style={customerType === 'existing' ? { backgroundColor: '#f8f9fa' } : {}} />
                       </div>
                     </div>

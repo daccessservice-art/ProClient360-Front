@@ -135,6 +135,12 @@ const ViewVendorPopUp = ({ vendor, handleViewClose }) => {
                       <td>{vendor.brandsWorkWith}</td>
                     </tr>
                   )}
+                  {vendor.brandName && (
+                    <tr>
+                      <td><strong>Brand Name:</strong></td>
+                      <td>{vendor.brandName}</td>
+                    </tr>
+                  )}
                   {vendor.typeOfVendor === 'Import' && (
                     <tr>
                       <td><strong>Manual Address:</strong></td>

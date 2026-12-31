@@ -48,7 +48,7 @@ const AddLeadMaster = ({ onAddLead, onClose }) => {
     contact: '',
     company: '',
     subject: '',
-    products: '',
+    products: [], // ✅ UPDATED: multiple products
     sources: '',
     message: '',
     status: 'enquiry',
@@ -82,9 +82,10 @@ const AddLeadMaster = ({ onAddLead, onClose }) => {
   const [showCustomProduct, setShowCustomProduct] = useState(false);
   const [customProduct, setCustomProduct] = useState('');
 
-  const products = ['Surveillance System', 'Access Control System', 'TurnKey Project', 'Alleviz', 'CafeLive', 'WorksJoy', 'WorksJoy Blu', 'Fire Alarm System', 'Fire Hydrant System', 'IDS', 'AI Face Machines', 'Entrance Automation', 'Guard Tour System', 'Home Automation', 'IP PA and Communication System', 'CRM', 'Security Systems', 'KMS', 'VMS', 'PMS', 'Boom Barrier System', 'Tripod System', 'Flap Barrier System', 'EPBX System', 'CMS', 'Lift Eliviter System', 'AV6', 'Walky Talky System', 'Device Management System', 'VisionIQ','CineMind','Extracto','Virtual Agent', 'LAN Cabling Activity', 'Other'];
+  const products = ['Surveillance System', 'Access Control System', 'TurnKey Project', 'Alleviz', 'CafeLive', 'WorksJoy', 'WorksJoy Blu', 'Fire Alarm System', 'Fire Hydrant System', 'IDS', 'AI Face Machines', 'Entrance Automation', 'Guard Tour System', 'Home Automation', 'IP PA and Communication System', 'CRM', 'Security Systems', 'KMS', 'VMS', 'PMS', 'Boom Barrier System', 'Tripod System', 'Flap Barrier System', 'EPBX System', 'CMS', 'Lift Eliviter System', 'AV6', 'Walky Talky System', 'Device Management System', 'VisionIQ','CineMind','Extracto','Virtual Agent', 'LAN Cabling Activity', 'SmartGate', 'WorkBridge', 'Other'];
+  const productOptions = products.map(p => ({ value: p, label: p }));
 
-  const sources = ['Google', 'Tender', 'Exhibitions', 'JustDial', 'Facebook', 'LinkedIn', 'Twitter', 'YouTube', 'WhatsApp', 'Referral', 'Email Campaign', 'Cold Call', 'Website', 'Walk-In', 'Direct', 'Other'];
+  const sources = ['Google', 'Tender', 'Exhibitions', 'JustDial', 'Facebook', 'LinkedIn', 'Twitter', 'YouTube', 'WhatsApp', 'Referral', 'Email Campaign', 'Cold Call', 'Website', 'Walk-In', 'Direct', 'Dealer', 'Client Meet', 'Other'];
 
   const loadCustomers = useCallback(async (page, search) => {
     if (custLoading || !custHasMore) return;
@@ -309,15 +310,6 @@ const AddLeadMaster = ({ onAddLead, onClose }) => {
         setCustomSource('');
         setFormData(prev => ({ ...prev, [name]: value }));
       }
-    } else if (name === "products") {
-      if (value === "Other") {
-        setShowCustomProduct(true);
-        setFormData(prev => ({ ...prev, [name]: '' }));
-      } else {
-        setShowCustomProduct(false);
-        setCustomProduct('');
-        setFormData(prev => ({ ...prev, [name]: value }));
-      }
     } else if (name === "industryType") {
       // ✅ Handle industry type change
       if (value === "Other") {
@@ -346,10 +338,21 @@ const AddLeadMaster = ({ onAddLead, onClose }) => {
     setFormData(prev => ({ ...prev, sources: value }));
   };
 
-  const handleCustomProductChange = (e) => {
-    const value = e.target.value;
-    setCustomProduct(value);
-    setFormData(prev => ({ ...prev, products: value }));
+  const handleCustomProductChange = (e) => setCustomProduct(e.target.value);
+
+  // ✅ NEW: multiple products ("Other" shows the custom product box)
+  const handleProductsChange = (selectedOptions) => {
+    const selected = selectedOptions || [];
+    const hasOther = selected.some(opt => opt.value === 'Other');
+    setShowCustomProduct(hasOther);
+    if (!hasOther) setCustomProduct('');
+    setFormData(prev => ({ ...prev, products: selected }));
+  };
+
+  const getFinalProducts = () => {
+    const names = formData.products.map(p => p.value).filter(p => p !== 'Other');
+    if (showCustomProduct && customProduct.trim()) names.push(customProduct.trim());
+    return names.join(', ');
   };
 
   const handleSubmit = (e) => {
@@ -371,12 +374,12 @@ const AddLeadMaster = ({ onAddLead, onClose }) => {
     } = formData;
 
     if (customerType === 'new') {
-      if (!name || !company || !contact || !products || !address.pincode || !address.add || !sources) {
-        toast.error('Please fill in all required fields, including Pincode, full address, and source.');
+      if (!name || !company || !contact || products.length === 0 || !sources) {
+        toast.error('Please fill in all required fields, including product and source.');
         return;
       }
     } else {
-      if (!selectedCustomer || !products || !sources) {
+      if (!selectedCustomer || products.length === 0 || !sources) {
         toast.error('Please select a customer and fill in all required fields.');
         return;
       }
@@ -413,7 +416,7 @@ const AddLeadMaster = ({ onAddLead, onClose }) => {
       SENDER_STATE: address.state,
       SENDER_PINCODE: address.pincode,
       SENDER_COUNTRY_ISO: address.country,
-      QUERY_PRODUCT_NAME: products,
+      QUERY_PRODUCT_NAME: getFinalProducts(),
       QUERY_SOURCES_NAME: sources,
       QUERY_MESSAGE: message || "",
       // ✅ NEW FIELDS
@@ -627,18 +630,17 @@ const AddLeadMaster = ({ onAddLead, onClose }) => {
 
                   <div className="col-md-6">
                     <label htmlFor="email" className="form-label">
-                      Contact Email <RequiredStar />
+                      Contact Email
                     </label>
                     <input
                       type="email"
                       className="form-control"
                       id="email"
                       name="email"
-                      placeholder="Enter Email ID...."
+                      placeholder="Enter Email ID (optional)...."
                       maxLength={50}
                       value={formData.email}
                       onChange={handleInputChange}
-                      required
                       pattern='[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
                       title="Please enter a valid email address (e.g., example@domain.com)"
                       readOnly={customerType === 'existing'}
@@ -673,23 +675,24 @@ const AddLeadMaster = ({ onAddLead, onClose }) => {
                   </div>
 
                   <div className="col-md-6">
-                    <label htmlFor="subject" className="form-label">Subject <RequiredStar /></label>
-                    <textarea type="text" className="form-control" id="subject" name="subject" placeholder="Enter a Subject...." maxLength={200} value={formData.subject} onChange={handleInputChange} required ></textarea>
+                    <label htmlFor="subject" className="form-label">Enquiry Details <RequiredStar /></label>
+                    <textarea type="text" className="form-control" id="subject" name="subject" placeholder="Enter Enquiry Details...." maxLength={200} value={formData.subject} onChange={handleInputChange} required ></textarea>
                   </div>
 
                   <div className='col-md-6'>
                     <label htmlFor="products" className="form-label">Products<RequiredStar /></label>
-                    <select
-                      id="products"
-                      className="form-select"
-                      name="products"
-                      value={showCustomProduct ? "Other" : formData.products}
-                      onChange={handleInputChange}
-                      required
-                    >
-                      <option value="">Select Products....</option>
-                      {products.map(product => <option key={product} value={product}>{product}</option>)}
-                    </select>
+                    <Select
+                      isMulti
+                      inputId="products"
+                      options={productOptions}
+                      value={formData.products}
+                      onChange={handleProductsChange}
+                      placeholder="Select Products..."
+                      closeMenuOnSelect={false}
+                      styles={{
+                        control: (provided) => ({ ...provided, borderRadius: 0, borderColor: '#ced4da', minHeight: '38px' }),
+                      }}
+                    />
 
                     {showCustomProduct && (
                       <div className="mt-2">
@@ -753,7 +756,7 @@ const AddLeadMaster = ({ onAddLead, onClose }) => {
                   <div className="col-12">
                     <div className="row border rounded p-3 m-1" style={{ backgroundColor: '#FAF6F6' }}>
                       <div className="col-12 mb-2">
-                        <label className="form-label fw-bold">Address {customerType === 'new' && <RequiredStar />}</label>
+                        <label className="form-label fw-bold">Address (Optional)</label>
                         {isLoadingCustomerAddress && (
                           <small className="text-info ms-2">Loading customer address...</small>
                         )}
@@ -769,7 +772,6 @@ const AddLeadMaster = ({ onAddLead, onClose }) => {
                           maxLength="6"
                           onChange={customerType === 'new' ? (e) => handleAddressChange(e) : undefined}
                           value={formData.address.pincode}
-                          required={customerType === 'new'}
                           readOnly={customerType === 'existing'}
                           style={customerType === 'existing' ? { backgroundColor: '#f8f9fa' } : {}}
                         />
@@ -788,7 +790,6 @@ const AddLeadMaster = ({ onAddLead, onClose }) => {
                           name="state"
                           onChange={customerType === 'new' ? (e) => handleAddressChange(e) : undefined}
                           value={formData.address.state}
-                          required={customerType === 'new'}
                           readOnly={customerType === 'existing'}
                           style={customerType === 'existing' ? { backgroundColor: '#f8f9fa' } : {}}
                         />
@@ -804,7 +805,6 @@ const AddLeadMaster = ({ onAddLead, onClose }) => {
                           name="city"
                           onChange={customerType === 'new' ? (e) => handleAddressChange(e) : undefined}
                           value={formData.address.city}
-                          required={customerType === 'new'}
                           readOnly={customerType === 'existing'}
                           style={customerType === 'existing' ? { backgroundColor: '#f8f9fa' } : {}}
                         />
@@ -820,7 +820,6 @@ const AddLeadMaster = ({ onAddLead, onClose }) => {
                           name="country"
                           onChange={customerType === 'new' ? (e) => handleAddressChange(e) : undefined}
                           value={formData.address.country}
-                          required={customerType === 'new'}
                           readOnly={customerType === 'existing'}
                           style={customerType === 'existing' ? { backgroundColor: '#f8f9fa' } : {}}
                         />
@@ -836,7 +835,6 @@ const AddLeadMaster = ({ onAddLead, onClose }) => {
                           onChange={customerType === 'new' ? (e) => handleAddressChange(e) : undefined}
                           value={formData.address.add}
                           rows="2"
-                          required={customerType === 'new'}
                           readOnly={customerType === 'existing'}
                           style={customerType === 'existing' ? { backgroundColor: '#f8f9fa' } : {}}
                         ></textarea>

@@ -1,4 +1,5 @@
 import { useState, useContext, useEffect } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Header } from "../Header/Header";
 import { Sidebar } from "../Sidebar/Sidebar";
 import DeletePopUP from "../../CommonPopUp/DeletePopUp";
@@ -115,6 +116,63 @@ const VendorTypeCards = ({ typeCounts = {}, totalVendors = 0, selectedType = "",
   );
 };
 
+// Type of Vendor cards for the Main Dashboard.
+// Click a card = open Vendor Master filtered by that type. Click Total = open all vendors.
+export const VendorTypeDashboard = () => {
+  const navigate = useNavigate();
+  const { user } = useContext(UserContext);
+  const [typeCounts, setTypeCounts] = useState({});
+  const [totalVendors, setTotalVendors] = useState(0);
+  const [status, setStatus] = useState("loading"); // loading | ready | error
+
+  const canView = user?.user === "company" || user?.permissions?.includes("viewVendor");
+
+  useEffect(() => {
+    if (!canView) return;
+    let ignore = false;
+
+    const fetchCounts = async () => {
+      const data = await getVendorTypeCounts();
+      if (ignore) return;
+      if (data?.success) {
+        setTypeCounts(data.countByType || {});
+        setTotalVendors(data.totalVendors || 0);
+        setStatus("ready");
+      } else {
+        setStatus("error");
+      }
+    };
+
+    fetchCounts();
+    return () => { ignore = true; };
+  }, [canView]);
+
+  if (!canView) return null;
+
+  return (
+    <div className="row bg-white p-2 m-1 my-3 border rounded">
+      <div className="col-12">
+        <h6 className="fw-bold py-2 mb-1">Type of Vendor</h6>
+        {status === "loading" && <p className="text-muted">Loading vendors...</p>}
+        {status === "error" && <p className="text-danger">Could not load vendor counts.</p>}
+        {status === "ready" && (
+          <VendorTypeCards
+            typeCounts={typeCounts}
+            totalVendors={totalVendors}
+            onSelectType={(type) => navigate("/VendorMasterGrid", { state: { vendorType: type } })}
+          />
+        )}
+      </div>
+    </div>
+  );
+};
+
+// Brand text for the table: "Brands Work With" + "Brand Name" (no duplicates)
+const getBrandText = (vendor) =>
+  [...new Set([vendor.brandsWorkWith, vendor.brandName]
+    .map((b) => String(b || "").trim())
+    .filter(Boolean))].join(", ");
+
 // ✅ Highlights the searched word inside text (used for Products / Services)
 const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const highlightText = (text, term) => {
@@ -165,8 +223,10 @@ export const VendorMasterGrid = () => {
   const [typeCounts, setTypeCounts] = useState({});
   const [totalAllVendors, setTotalAllVendors] = useState(0);
 
-  // ✅ selected card type filter
-  const [selectedType, setSelectedType] = useState("");
+  // ✅ NEW: selected card type filter
+  // (starts with the type clicked on the Main Dashboard, if any)
+  const location = useLocation();
+  const [selectedType, setSelectedType] = useState(location.state?.vendorType || "");
 
   const [showOnlyLinkRegistered, setShowOnlyLinkRegistered] = useState(false);
 
@@ -257,7 +317,7 @@ export const VendorMasterGrid = () => {
     setCurrentPage(1);
   };
 
-  // ✅ card click handler
+  // ✅ NEW: card click handler
   const handleSelectType = (type) => {
     setSelectedType(type);
     setCurrentPage(1);
@@ -290,7 +350,7 @@ export const VendorMasterGrid = () => {
             .map(vendor => vendor.brandsWorkWith))];
           setBrands(uniqueBrands);
         } else {
-          // ✅ clear old rows when request fails / nothing found
+          // ✅ FIXED: clear old rows when request fails / nothing found
           setVendors([]);
           setPagination({
             currentPage: 1,
@@ -341,7 +401,7 @@ export const VendorMasterGrid = () => {
     startPage = Math.max(1, endPage - maxPageButtons + 1);
   }
 
-  // ✅ reset to page 1 on every new search
+  // ✅ FIXED: reset to page 1 on every new search
   const handleOnSearchSubmit = (event) => {
     event.preventDefault();
     setSearch(searchText.trim());
@@ -525,9 +585,10 @@ export const VendorMasterGrid = () => {
                           <tr className="th_border">
                             <th>Sr. No</th>
                             <th className="align_left_td td_width">Vendor Name</th>
+                            <th>Type of Vendor</th>
+                            <th className="align_left_td td_width">Brand Name</th>
                             <th className="align_left_td td_width">Email</th>
                             <th>Phone</th>
-                            <th>Type of Vendor</th>
                             <th>Material Category</th>
                             <th className="align_left_td td_width">Products / Services</th>
                             <th>Rating</th>
@@ -541,8 +602,6 @@ export const VendorMasterGrid = () => {
                               <tr className="border my-4" key={vendor._id}>
                                 <td className="w-10">{index + 1 + (currentPage - 1) * itemsPerPage}</td>
                                 <td className="align_left_td td_width wrap-text-of-col">{vendor.vendorName}</td>
-                                <td className="align_left_td td_width wrap-text-of-col">{vendor.email}</td>
-                                <td>{vendor.phoneNumber1}</td>
                                 <td>
                                   <span className={`badge ${
                                     vendor.typeOfVendor === 'Import' ? 'bg-primary' :
@@ -560,6 +619,14 @@ export const VendorMasterGrid = () => {
                                     </span>
                                   )}
                                 </td>
+                                {/* Brand Name column */}
+                                <td className="align_left_td td_width wrap-text-of-col" title={getBrandText(vendor)}>
+                                  {getBrandText(vendor)
+                                    ? highlightText(getBrandText(vendor), search)
+                                    : <span className="text-muted">-</span>}
+                                </td>
+                                <td className="align_left_td td_width wrap-text-of-col">{vendor.email}</td>
+                                <td>{vendor.phoneNumber1}</td>
                                 <td>
                                   <span className={`badge ${getMaterialCategoryBadge(vendor.materialCategory)}`}>
                                     {vendor.materialCategory === 'Other' && vendor.customMaterialCategory
@@ -567,7 +634,7 @@ export const VendorMasterGrid = () => {
                                       : vendor.materialCategory}
                                   </span>
                                 </td>
-                                {/* ✅ Products / Services column with search highlight */}
+                                {/* ✅ NEW: Products / Services column with search highlight */}
                                 <td className="align_left_td td_width" title={vendor.vendorProducts || ""}>
                                   {vendor.vendorProducts ? (
                                     <div
@@ -622,7 +689,7 @@ export const VendorMasterGrid = () => {
                             ))
                           ) : (
                             <tr>
-                              <td colSpan="10" className="text-center">
+                              <td colSpan="11" className="text-center">
                                 {search
                                   ? `No vendors found for "${search}"${selectedType ? ` in ${selectedType}` : ""}`
                                   : selectedType

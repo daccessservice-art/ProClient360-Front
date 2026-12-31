@@ -32,6 +32,7 @@ const PRODUCT_LIST = [
   'KMS', 'VMS', 'PMS', 'Boom Barrier System', 'Tripod System', 'Flap Barrier System',
   'EPBX System', 'CMS', 'Lift Eliviter System', 'AV6', 'Walky Talky System',
   'Device Management System', 'VisionIQ', 'CineMind', 'Extracto', 'Virtual Agent', 'LAN Cabling Activity',
+  'SmartGate', 'WorkBridge',
 ];
 
 // One lead can have many products ("CRM, VMS"). Returns the PRODUCT_LIST names in the lead;

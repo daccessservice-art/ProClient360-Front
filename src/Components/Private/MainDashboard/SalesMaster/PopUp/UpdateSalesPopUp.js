@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import toast from 'react-hot-toast';
 import { RequiredStar } from '../../../RequiredStar/RequiredStar';
 import useUpdateLead from '../../../../../hooks/leads/useUpdateLead';
 import { ObjectId } from 'bson';
 import Select from 'react-select';
+import CreatableSelect from 'react-select/creatable'; // ✅ NEW: product edit (list + type your own)
 import axios from 'axios';
+import { UserContext } from '../../../../../context/UserContext'; // ✅ NEW: real user name in Action History
 
 const actionOptions = [
   '1. Call Not Connect/ Callback',
@@ -34,8 +36,24 @@ const amountSteps = [
 const sourceOptions = [
   'Direct', 'IndiaMart', 'TradeIndia', 'Google', 'Tender', 'Exhibitions',
   'JustDial', 'Facebook', 'LinkedIn', 'Twitter', 'YouTube', 'WhatsApp',
-  'Referral', 'Email Campaign', 'Cold Call', 'Website', 'Walk-In', 'Other'
+  'Referral', 'Email Campaign', 'Cold Call', 'Website', 'Walk-In', 'Dealer', 'Client Meet', 'Other'
 ];
+
+// ✅ NEW: product list for editing the lead's products
+const productOptions = [
+  'Surveillance System', 'Access Control System', 'TurnKey Project', 'Alleviz',
+  'CafeLive', 'WorksJoy', 'WorksJoy Blu', 'Fire Alarm System', 'Fire Hydrant System',
+  'IDS', 'AI Face Machines', 'Entrance Automation', 'Guard Tour System',
+  'Home Automation', 'IP PA and Communication System', 'CRM', 'Security Systems',
+  'KMS', 'VMS', 'PMS', 'Boom Barrier System', 'Tripod System', 'Flap Barrier System',
+  'EPBX System', 'CMS', 'Lift Eliviter System', 'AV6', 'Walky Talky System',
+  'Device Management System', 'VisionIQ', 'CineMind', 'Extracto', 'Virtual Agent', 'LAN Cabling Activity',
+  'SmartGate', 'WorkBridge',
+].map(p => ({ value: p, label: p }));
+
+// "CRM, VMS" → selected options
+const toProductOptions = (text) =>
+  (text || '').split(',').map(p => p.trim()).filter(Boolean).map(p => ({ value: p, label: p }));
 
 // Survey Engineer Select Component
 const SurveyEngineerSelect = ({ selectedEngineer, onEngineerChange, disabled }) => {
@@ -151,6 +169,21 @@ const EditableSenderInfo = ({ senderInfo, onSenderChange }) => {
             onChange={(e) => { const val = e.target.value.replace(/[^0-9]/g, ''); onSenderChange('mobile', val); }}
             placeholder="Mobile Number" maxLength={10} inputMode="numeric" />
         </div>
+
+        {/* ✅ NEW: edit products (multiple) */}
+        <div className="mb-2">
+          <label className="form-label fw-bold" style={{ fontSize: '0.82rem' }}>Products</label>
+          <CreatableSelect
+            isMulti
+            options={productOptions}
+            value={toProductOptions(senderInfo.product)}
+            onChange={(selected) => onSenderChange('product', (selected || []).map(p => p.value).join(', '))}
+            placeholder="Select or type products..."
+            formatCreateLabel={(text) => `Add "${text}"`}
+            closeMenuOnSelect={false}
+            styles={{ control: (p) => ({ ...p, borderColor: '#ced4da', fontSize: '14px' }), option: (p) => ({ ...p, fontSize: '14px' }) }}
+          />
+        </div>
       </div>
 
       <div className="col-md-6 mb-3">
@@ -227,7 +260,7 @@ const QueryInfoView = ({ lead }) => {
           <span style={{ color: '#3b82f6' }}>{lead.QUERY_PRODUCT_NAME || "—"}</span>
         </h6>
         <h6 className="fw-bold mt-2" style={{ fontSize: '0.85rem' }}>
-          <span className="fw-bold d-inline" style={{ color: '#1e293b' }}>Subject: </span>
+          <span className="fw-bold d-inline" style={{ color: '#1e293b' }}>Enquiry Details: </span>
           {lead.SUBJECT || "—"}
         </h6>
         <h6 className="fw-bold mt-2" style={{ fontSize: '0.85rem' }}>
@@ -292,6 +325,7 @@ const QueryInfoView = ({ lead }) => {
 
 /* MAIN UPDATE POPUP */
 const UpdateSalesPopUp = ({ selectedLead, onUpdate, onClose, isCompany }) => {
+  const { user } = useContext(UserContext); // ✅ NEW
   const [showInfo, setShowInfo] = useState(isCompany);
   const [isLoading, setIsLoading] = useState(false);
   const [actionData, setActionData] = useState({
@@ -302,7 +336,7 @@ const UpdateSalesPopUp = ({ selectedLead, onUpdate, onClose, isCompany }) => {
 
   const [senderInfo, setSenderInfo] = useState({
     source: '', name: '', company: '', email: '', mobile: '',
-    address: '', city: '', state: '', pincode: '', country: '', subject: '',
+    address: '', city: '', state: '', pincode: '', country: '', subject: '', product: '',
   });
 
   const [additionalFields, setAdditionalFields] = useState({
@@ -357,6 +391,7 @@ const UpdateSalesPopUp = ({ selectedLead, onUpdate, onClose, isCompany }) => {
         pincode: selectedLead.SENDER_PINCODE || '',
         country: selectedLead.SENDER_COUNTRY_ISO || '',
         subject: selectedLead.SUBJECT || '',
+        product: selectedLead.QUERY_PRODUCT_NAME || '',
       });
 
       setAdditionalFields({
@@ -462,7 +497,7 @@ const UpdateSalesPopUp = ({ selectedLead, onUpdate, onClose, isCompany }) => {
       completion: actionData.completion ? parseFloat(actionData.completion) : 0,
       quotation: actionData.quotation ? parseFloat(actionData.quotation) : 0,
       callLeads: actionData.callLeads || 'Warm Leads',
-      actionBy: { name: "Current User" },
+      actionBy: { name: user?.name || 'Current User', userId: user?._id }, // ✅ FIXED: was always "Current User"
       createdAt: new Date().toISOString()
     };
 
@@ -484,6 +519,7 @@ const UpdateSalesPopUp = ({ selectedLead, onUpdate, onClose, isCompany }) => {
       SENDER_PINCODE: senderInfo.pincode,
       SENDER_COUNTRY_ISO: senderInfo.country,
       SUBJECT: senderInfo.subject,
+      QUERY_PRODUCT_NAME: senderInfo.product, // ✅ NEW
     };
 
     setIsLoading(true);
